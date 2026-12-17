@@ -1,8 +1,11 @@
 /* Pengaturan & penyimpanan lokal (localStorage + IndexedDB) */
 (function () {
   const KEY = 'elspb-settings';
+  // Server QR bawaan (Google Apps Script ELS Photobooth). Kunci upload TIDAK disimpan di kode publik:
+  // pasang sekali per perangkat lewat link setup  …/els-photobooth/#kunci=XXXX  atau menu ⚙.
+  const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwbgbBFwdQ31LdVahkoiEusdzzKhQQTJVc5Rtv03khJabP7EbyemoeYBSK5sGAEQO5yIg/exec';
   const DEFAULTS = {
-    gasUrl: '',
+    gasUrl: DEFAULT_GAS_URL,
     uploadKey: '',
     brand: 'ELS',
     title: 'Photobooth',
@@ -24,6 +27,16 @@
     catch (e) { return Object.assign({}, DEFAULTS); }
   }
   const settings = load();
+  if (!settings.gasUrl) settings.gasUrl = DEFAULT_GAS_URL;
+
+  /* Link setup sekali pakai: #kunci=XXXX → simpan kunci lalu hapus dari alamat */
+  let keyFromLink = false;
+  const m = location.hash.match(/(?:^#|&)kunci=([\w-]{8,64})/);
+  if (m) {
+    settings.uploadKey = m[1]; keyFromLink = true;
+    try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* abaikan */ }
+    history.replaceState(null, '', location.pathname + location.search);
+  }
 
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(settings)); return true; }
@@ -84,5 +97,5 @@
   }
 
   window.PB = window.PB || {};
-  Object.assign(window.PB, { settings, saveSettings: save, DEFAULTS, bgStore, fileToDataUrl, loadImage });
+  Object.assign(window.PB, { settings, saveSettings: save, DEFAULTS, keyFromLink, bgStore, fileToDataUrl, loadImage });
 })();

@@ -5,8 +5,8 @@ dengan template modern dan latar virtual, lalu **scan QR code** untuk mengunduh 
 
 ## Fitur
 
-- **4 tata letak** (kanvas 1200×1800 px = cetak 4R / 4×6 inci @300 dpi): Single, Polaroid, Photo Strip (3 foto, 2 strip), Grid 2×2
-- **9 template modern**: Oranye Elegan, Neon Night, Minimal Putih, Pastel Dream, Retro Film, Tech Futuristik, Gold Luxe, Confetti Party, Natal & Tahun Baru
+- **8 tata letak** — cetak 4R 1200×1800 px (4×6 inci @300 dpi): Single, 4-Cut Strip (ala Korea), Photo Strip, Grid 2×2, Love (foto bentuk hati), Polaroid; **Story IG 1080×1920 (9:16)**: Story 1 foto, Story 4 foto
+- **16 template**: tren/cute — Seoul 4-Cut, Doodle Lucu, Pita Pink (coquette), Y2K Chrome, Scrapbook, Aesthetic Hitam, Love Story; modern — Oranye Elegan, Neon Night, Minimal Putih, Pastel Dream, Retro Film, Tech Futuristik, Gold Luxe, Confetti Party, Natal & Tahun Baru. Stiker doodle (hati, kilau, mahkota, pita, selotip washi) digambar sendiri di kode, tanpa aset berhak cipta
 - **Latar virtual dengan AI** (MediaPipe Selfie Segmenter, berjalan di browser): Studio Oranye/Putih/Gelap, Bokeh, Neon Retro, Langit Senja, Pastel, Aurora, Tech Lab, Malam Natal, Blur — plus **latar kustom** yang bisa diunggah admin (mis. foto interior toko / banner promo)
 - **8 filter**: Normal, Cerah, Hitam Putih, Hangat, Sejuk, Vintage, Dramatis, Lembut
 - Hitung mundur + suara + kilat, ganti template **tanpa foto ulang** di layar review
@@ -55,7 +55,7 @@ Butuh internet untuk: font, pustaka QR, model AI latar virtual (dimuat dari CDN)
 1. Buat proyek Apps Script baru, salin isi `apps-script/` (`Code.gs`, `Download.html`, `appsscript.json`) — atau pakai `clasp push`.
 2. Di editor, jalankan fungsi **`setup`** sekali dan izinkan akses Drive. Log menampilkan **UPLOAD_KEY** dan link folder Drive *ELS Photobooth*.
 3. **Deploy → New deployment → Web app**: *Execute as* **Me**, *Who has access* **Anyone**.
-4. Di kiosk: ⚙ → PIN → isi **URL Web App** (`…/exec`) dan **Kunci upload** → *Tes koneksi* → *Simpan*.
+4. Di kiosk: URL server sudah bawaan. Pasang kunci sekali per perangkat dengan membuka **link setup** di `KIOSK-SETUP.txt` (file lokal, tidak masuk git) — atau ⚙ → PIN → isi **Kunci upload** → *Tes koneksi* → *Simpan*.
 
 Keamanan & privasi:
 - Upload ditolak tanpa kunci yang benar.

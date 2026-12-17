@@ -2,7 +2,7 @@
 (function () {
   const S = PB.settings;
   const $ = id => document.getElementById(id);
-  const state = { screen: 'home', layout: 'single', theme: 'els-orange', bg: 'none', filter: 'normal',
+  const state = { screen: 'home', layout: 'strip4', theme: 'korea', bg: 'none', filter: 'normal',
     shots: [], shooting: false, finalCanvas: null, finalBlob: null, uploadId: 0 };
   let backgrounds = PB.BACKGROUNDS.slice();
   let logoImg = null;
@@ -64,7 +64,7 @@
 
   /* ---------- HOME ---------- */
   let homeTimer, homeIdx = 0;
-  const homeDemo = [['strip', 'neon'], ['single', 'els-orange'], ['grid', 'pastel'], ['polaroid', 'luxe'], ['strip', 'film'], ['grid', 'tech'], ['single', 'xmas']];
+  const homeDemo = [['strip4', 'korea'], ['story4', 'doodle'], ['heart', 'coquette'], ['strip4', 'y2k'], ['grid', 'scrapbook'], ['story', 'noir'], ['heart', 'love'], ['strip', 'neon'], ['single', 'els-orange']];
   function startHomeRotation() {
     stopHomeRotation();
     const box = $('homePreview');
@@ -316,8 +316,8 @@
   async function doUpload() {
     const myId = ++state.uploadId;
     $('qrNote').textContent = '';
-    if (!baseUrl()) {
-      setQrState('error', 'QR belum aktif.<br>Admin: isi <b>URL Web App</b> di Pengaturan (⚙ di halaman awal).<br>Sementara, gunakan tombol Cetak / Unduh.');
+    if (!baseUrl() || !S.uploadKey) {
+      setQrState('error', '<b>QR belum aktif di perangkat ini.</b><br>Admin: buka <b>link setup kiosk</b> sekali di browser ini, atau isi <b>Kunci upload</b> di ⚙ Pengaturan.<br>Sementara, gunakan tombol Cetak / Unduh.');
       return;
     }
     setQrState('loading');
@@ -332,7 +332,8 @@
     } catch (e) {
       if (myId !== state.uploadId) return;
       console.error(e);
-      setQrState('error', 'Gagal membuat QR: ' + escapeHtml(e.message || String(e)) + '<br><button class="btn btn-ghost sm" id="btnRetryUpload">Coba lagi</button>');
+      const msg = /kunci/i.test(e.message || '') ? 'Kunci upload di perangkat ini salah — buka lagi link setup kiosk.' : (e.message || String(e));
+      setQrState('error', 'Gagal membuat QR: ' + escapeHtml(msg) + '<br><button class="btn btn-ghost sm" id="btnRetryUpload">Coba lagi</button>');
       const rb = $('btnRetryUpload'); if (rb) rb.onclick = doUpload;
     }
   }
@@ -463,6 +464,7 @@
     await loadCustomBackgrounds();
     show('home');
     keepAwake();
+    if (PB.keyFromLink) toast('Kunci server tersimpan ✓ QR aktif di perangkat ini', 5000);
     PB.camera.loadSegmenter(); // muat AI latar di belakang layar
   }
   window.PBApp = { state, show, compose: () => buildFinal() };
