@@ -1,3 +1,4 @@
 .claude/
 node_modules/
 .clasp.json
+apps-script/Secret.gs

@@ -39,7 +39,16 @@ Kamera butuh *secure context*: buka lewat `https://…` atau `http://localhost`.
 
 Butuh internet untuk: font, pustaka QR, model AI latar virtual (dimuat dari CDN), dan upload foto.
 
+## Server QR yang sudah aktif
+
+- Proyek Apps Script **ELS Photobooth** (akun kantor): https://script.google.com/u/0/home/projects/1bEb9x7eCqSIz7NbMCipRf3YlA8yb3JsWKFMrPis5tFJT6yGQmOvxsxkp/edit
+- **URL Web App** (isi di ⚙ Pengaturan kiosk):
+  `https://script.google.com/macros/s/AKfycbwbgbBFwdQ31LdVahkoiEusdzzKhQQTJVc5Rtv03khJabP7EbyemoeYBSK5sGAEQO5yIg/exec`
+- **Kunci upload**: ada di `apps-script/Secret.gs` (tidak masuk git; juga tersimpan di Script Properties `UPLOAD_KEY`).
+- Update server setelah mengubah kode di `apps-script/`: `npm run deploy:gas` (URL tetap sama).
+
 ## Mengaktifkan QR download (Google Apps Script)
+
 
 1. Buat proyek Apps Script baru, salin isi `apps-script/` (`Code.gs`, `Download.html`, `appsscript.json`) — atau pakai `clasp push`.
 2. Di editor, jalankan fungsi **`setup`** sekali dan izinkan akses Drive. Log menampilkan **UPLOAD_KEY** dan link folder Drive *ELS Photobooth*.

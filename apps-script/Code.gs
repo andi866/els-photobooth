@@ -37,7 +37,8 @@ function doPost(e) {
   try {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var key = props_().getProperty('UPLOAD_KEY');
-    if (key && body.key !== key) return json_({ ok: false, error: 'Kunci upload salah' });
+    if (!key) return json_({ ok: false, error: 'Server belum disiapkan: jalankan setup() di editor Apps Script' });
+    if (body.key !== key) return json_({ ok: false, error: 'Kunci upload salah' });
 
     if (body.action === 'ping') return json_({ ok: true, folder: folder_().getName(), retentionDays: retentionDays_() });
     if (body.action !== 'upload') return json_({ ok: false, error: 'Aksi tidak dikenal' });
@@ -118,7 +119,10 @@ function cleanupOld() {
 function setup() {
   var p = props_();
   folder_();
-  if (!p.getProperty('UPLOAD_KEY')) p.setProperty('UPLOAD_KEY', Utilities.getUuid().replace(/-/g, '').slice(0, 16));
+  // Secret.gs (tidak masuk git) boleh berisi: var SECRET_UPLOAD_KEY = '...';
+  var preset = typeof SECRET_UPLOAD_KEY !== 'undefined' ? SECRET_UPLOAD_KEY : '';
+  if (preset) p.setProperty('UPLOAD_KEY', preset);
+  else if (!p.getProperty('UPLOAD_KEY')) p.setProperty('UPLOAD_KEY', Utilities.getUuid().replace(/-/g, '').slice(0, 16));
   if (!p.getProperty('RETENTION_DAYS')) p.setProperty('RETENTION_DAYS', '7');
   if (!p.getProperty('BRAND')) p.setProperty('BRAND', 'ELS');
   ScriptApp.getProjectTriggers().forEach(function (tr) {

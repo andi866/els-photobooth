@@ -1,0 +1,10 @@
+{
+  "name": "els-photobooth",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Photobooth kiosk ELS dengan template, latar virtual AI, dan QR download via Google Apps Script.",
+  "scripts": {
+    "serve": "python -m http.server 8020 --bind 127.0.0.1",
+    "deploy:gas": "clasp push --force && clasp update-deployment AKfycbwbgbBFwdQ31LdVahkoiEusdzzKhQQTJVc5Rtv03khJabP7EbyemoeYBSK5sGAEQO5yIg"
+  }
+}
