@@ -31,6 +31,8 @@ apps-script/          server Google Apps Script (upload ke Drive + halaman downl
 
 ## Menjalankan kiosk
 
+**Alamat online (GitHub Pages):** https://andi866.github.io/els-photobooth/ — update otomatis setiap `git push` ke `main`.
+
 Kamera butuh *secure context*: buka lewat `https://…` atau `http://localhost`.
 
 - **Uji lokal:** `python -m http.server 8020 --bind 127.0.0.1` di folder ini, lalu buka `http://localhost:8020`
