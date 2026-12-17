@@ -26,7 +26,7 @@
       <button class="btn btn-hero" id="btnStart">📸 Mulai Foto</button>
       <div class="home-steps">
         <div><b>1</b>Pilih template</div>
-        <div><b>2</b>Pilih latar & pose</div>
+        <div><b>2</b>Pose, lalu ganti latar</div>
         <div><b>3</b>Scan QR & simpan</div>
       </div>
     </div>
@@ -38,9 +38,10 @@
     <header class="topbar">
       <button class="btn btn-ghost" data-go="home">← Kembali</button>
       <h2>Pilih Tata Letak & Template</h2>
-      <button class="btn btn-primary" id="btnToCamera">Lanjut →</button>
+      <button class="btn btn-primary" id="btnToCamera">Lanjut Foto →</button>
     </header>
     <div class="layout-tabs" id="layoutTabs"></div>
+    <div class="cat-row" id="tplCats"></div>
     <div class="template-grid" id="templateGrid"></div>
   </section>
 
@@ -48,16 +49,10 @@
   <section id="screen-camera" class="screen">
     <header class="topbar">
       <button class="btn btn-ghost" id="btnCamBack">← Template</button>
-      <h2 id="camTitle">Pilih Latar & Gaya</h2>
-      <span class="badge" id="segBadge" hidden>Memuat AI latar…</span>
+      <h2 id="camTitle">Siap Pose!</h2>
+      <span class="badge">✨ Latar & filter bisa diganti setelah foto</span>
     </header>
     <div class="cam-wrap">
-      <aside class="cam-side">
-        <h3>Latar Belakang</h3>
-        <div class="chip-grid bg-grid" id="bgGrid"></div>
-        <h3>Filter</h3>
-        <div class="chip-row" id="filterRow"></div>
-      </aside>
       <div class="cam-stage">
         <div class="preview-box" id="previewBox">
           <canvas id="previewCanvas"></canvas>
@@ -72,18 +67,32 @@
     </div>
   </section>
 
-  <!-- ============ REVIEW ============ -->
+  <!-- ============ REVIEW / EDIT ============ -->
   <section id="screen-review" class="screen">
     <header class="topbar">
       <button class="btn btn-ghost" id="btnRetake">↺ Foto Ulang</button>
-      <h2>Bagaimana hasilnya?</h2>
-      <button class="btn btn-primary" id="btnAccept">Suka! Ambil QR →</button>
+      <h2>Percantik fotomu ✨</h2>
+      <button class="btn btn-primary" id="btnAccept">Selesai, Ambil QR →</button>
     </header>
     <div class="review-wrap">
-      <div class="review-img"><img id="reviewImg" alt="Hasil foto"></div>
+      <div class="review-img"><img id="reviewImg" alt="Hasil foto"><div class="busy" id="reviewBusy" hidden><div class="spinner"></div><span>Memproses…</span></div></div>
       <div class="review-side">
-        <h3>Ganti template tanpa foto ulang</h3>
-        <div class="mini-templates" id="reviewTemplates"></div>
+        <div class="tabs" id="editTabs">
+          <button data-tab="bg" class="active">🌄 Latar</button>
+          <button data-tab="tpl">🖼 Frame</button>
+          <button data-tab="filter">🎨 Filter</button>
+        </div>
+        <div class="tab-pane" data-pane="bg">
+          <div class="cat-row small" id="bgCats"></div>
+          <div class="chip-grid bg-grid" id="bgGrid"></div>
+        </div>
+        <div class="tab-pane" data-pane="tpl" hidden>
+          <div class="cat-row small" id="reviewCats"></div>
+          <div class="mini-templates" id="reviewTemplates"></div>
+        </div>
+        <div class="tab-pane" data-pane="filter" hidden>
+          <div class="filter-grid" id="filterRow"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -184,8 +193,11 @@
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="js/config.js"></script>
+<script src="js/logo-data.js"></script>
 <script src="js/backgrounds.js"></script>
+<script src="js/backgrounds-extra.js"></script>
 <script src="js/themes.js"></script>
+<script src="js/themes-extra.js"></script>
 <script src="js/camera.js"></script>
 <script src="js/app.js"></script>
 </body>

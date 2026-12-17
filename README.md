@@ -6,10 +6,11 @@ dengan template modern dan latar virtual, lalu **scan QR code** untuk mengunduh 
 ## Fitur
 
 - **8 tata letak** — cetak 4R 1200×1800 px (4×6 inci @300 dpi): Single, 4-Cut Strip (ala Korea), Photo Strip, Grid 2×2, Love (foto bentuk hati), Polaroid; **Story IG 1080×1920 (9:16)**: Story 1 foto, Story 4 foto
-- **16 template**: tren/cute — Seoul 4-Cut, Doodle Lucu, Pita Pink (coquette), Y2K Chrome, Scrapbook, Aesthetic Hitam, Love Story; modern — Oranye Elegan, Neon Night, Minimal Putih, Pastel Dream, Retro Film, Tech Futuristik, Gold Luxe, Confetti Party, Natal & Tahun Baru. Stiker doodle (hati, kilau, mahkota, pita, selotip washi) digambar sendiri di kode, tanpa aset berhak cipta
-- **Latar virtual dengan AI** (MediaPipe Selfie Segmenter, berjalan di browser): Studio Oranye/Putih/Gelap, Bokeh, Neon Retro, Langit Senja, Pastel, Aurora, Tech Lab, Malam Natal, Blur — plus **latar kustom** yang bisa diunggah admin (mis. foto interior toko / banner promo)
+- **30 template** dalam 5 kategori (filter di layar pilih template & tab Frame): Tren & Lucu (Seoul 4-Cut, Doodle, Pita Pink, Y2K, Scrapbook, Love Story, Awan Pastel), **Teknologi / IT** (Kode Terminal, Sirkuit Emas, Gamer RGB, Pixel 8-Bit, Cyber Hologram, Komputer Retro, Tech Futuristik), **Tahun Baru & Natal** (Happy New Year Emas, Kembang Api, Countdown 00:00, Pesta Tahun Baru, Imlek, Natal & Tahun Baru — tahun otomatis), Elegan & Minimal (Oranye Elegan, Aesthetic Hitam, Minimal Putih, Gold Luxe, Retro Film, Bunga Estetik), Seru & Warna (Neon, Pastel, Confetti Party, Pop Art Komik). Semua digambar di kode, tanpa aset berhak cipta
+- **Latar virtual dengan AI** (MediaPipe Selfie Segmenter, di browser) — **28 latar** dalam kategori Studio (Oranye/Putih/Gelap/Krem/Sage/Biru), Estetik (Bokeh, Neon Retro, Pastel, Awan Pastel, Retro 70an, Kotak Retro, Lampu Tumblr, Sakura), Teknologi (Tech Lab, Kode Matrix, Ruang Server, Papan Sirkuit, Hologram, Gaming RGB), Tahun Baru (Kembang Api, Konfeti Emas, Malam Natal), Kota & Alam (Langit Senja, Aurora, Kota Malam), Blur — plus **latar kustom** yang bisa diunggah admin
 - **8 filter**: Normal, Cerah, Hitam Putih, Hangat, Sejuk, Vintage, Dramatis, Lembut
-- Hitung mundur + suara + kilat, ganti template **tanpa foto ulang** di layar review
+- Kamera menampilkan gambar asli yang tajam; **latar, frame & filter dipilih SETELAH foto** di layar editor (tab Latar / Frame / Filter) tanpa foto ulang
+- **Logo resmi ELS.ID** dipakai bawaan di semua template (warna otomatis: oranye asli / putih / emas sesuai tema); bisa diganti di ⚙
 - **QR download**: foto diunggah ke Google Drive lewat Apps Script; QR membuka halaman download yang ramah HP
 - Cetak (ukuran 4×6 inci), unduh langsung di perangkat kiosk
 - Reset otomatis ke layar awal, layar tetap menyala (Wake Lock), tombol layar penuh
@@ -21,8 +22,13 @@ dengan template modern dan latar virtual, lalu **scan QR code** untuk mengunduh 
 ```
 index.html            halaman kiosk
 css/style.css         tampilan
+d.html                halaman download yang dibuka dari QR (GitHub Pages)
+assets/               logo ELS.ID (sumber: els.id)
 js/config.js          pengaturan (localStorage) + penyimpanan latar kustom (IndexedDB)
+js/logo-data.js       logo ELS.ID bawaan (data URL, aman untuk kanvas)
 js/backgrounds.js     latar virtual + filter
+js/backgrounds-extra.js  latar tambahan: studio, estetik, teknologi, tahun baru, kota
+js/themes-extra.js    template tambahan: IT/teknologi, tahun baru, imlek, dll.
 js/themes.js          tata letak + template + penyusun foto akhir
 js/camera.js          kamera + segmentasi orang/latar
 js/app.js             alur layar, QR, upload, cetak, admin
@@ -55,12 +61,14 @@ Butuh internet untuk: font, pustaka QR, model AI latar virtual (dimuat dari CDN)
 1. Buat proyek Apps Script baru, salin isi `apps-script/` (`Code.gs`, `Download.html`, `appsscript.json`) — atau pakai `clasp push`.
 2. Di editor, jalankan fungsi **`setup`** sekali dan izinkan akses Drive. Log menampilkan **UPLOAD_KEY** dan link folder Drive *ELS Photobooth*.
 3. **Deploy → New deployment → Web app**: *Execute as* **Me**, *Who has access* **Anyone**.
-4. Di kiosk: URL server sudah bawaan. Pasang kunci sekali per perangkat dengan membuka **link setup** di `KIOSK-SETUP.txt` (file lokal, tidak masuk git) — atau ⚙ → PIN → isi **Kunci upload** → *Tes koneksi* → *Simpan*.
+4. Di kiosk: URL server sudah bawaan, QR langsung aktif di perangkat mana pun. **Kunci upload opsional**: pasang lewat **link setup** di `KIOSK-SETUP.txt` (file lokal, tidak masuk git) atau ⚙ → *Kunci upload* agar kiosk bebas batas upload.
+
+Alur QR: kiosk upload → QR berisi `https://andi866.github.io/els-photobooth/d.html?id=…` → halaman `d.html` (GitHub Pages) mengambil foto dari server (`?format=json`) → tombol **Simpan ke Galeri** / **Bagikan ke Story** (share sheet HP). Link lama `…/exec?id=…` tetap berfungsi.
 
 Keamanan & privasi:
-- Upload ditolak tanpa kunci yang benar.
+- Upload tanpa kunci dibatasi `ANON_LIMIT_PER_HOUR` foto per jam (bawaan 60); dengan kunci tanpa batas. Hanya file JPEG/PNG ≤ ±11 MB yang diterima.
 - Halaman download hanya membuka file di folder photobooth dan yang belum kedaluwarsa (bukan file Drive lain).
 - Foto otomatis dipindah ke sampah setelah `RETENTION_DAYS` (bawaan 7 hari) oleh trigger harian `cleanupOld`.
 - File tidak dibagikan publik di Drive; foto ditampilkan lewat halaman Apps Script.
 
-Script Properties yang bisa diubah: `UPLOAD_KEY`, `RETENTION_DAYS`, `BRAND`, `FOLDER_ID`.
+Script Properties yang bisa diubah: `UPLOAD_KEY`, `RETENTION_DAYS`, `BRAND`, `FOLDER_ID`, `ANON_LIMIT_PER_HOUR`.

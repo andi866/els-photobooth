@@ -1,11 +1,12 @@
 /* Pengaturan & penyimpanan lokal (localStorage + IndexedDB) */
 (function () {
   const KEY = 'elspb-settings';
-  // Server QR bawaan (Google Apps Script ELS Photobooth). Kunci upload TIDAK disimpan di kode publik:
-  // pasang sekali per perangkat lewat link setup  …/els-photobooth/#kunci=XXXX  atau menu ⚙.
+  // Server QR bawaan (Google Apps Script ELS Photobooth). Tanpa kunci upload tetap jalan (dibatasi per jam);
+  // kunci opsional (link setup …/#kunci=XXXX atau menu ⚙) membuat kiosk bebas batas.
   const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwbgbBFwdQ31LdVahkoiEusdzzKhQQTJVc5Rtv03khJabP7EbyemoeYBSK5sGAEQO5yIg/exec';
   const DEFAULTS = {
     gasUrl: DEFAULT_GAS_URL,
+    downloadPage: 'https://andi866.github.io/els-photobooth/d.html', // halaman yang dibuka saat QR di-scan
     uploadKey: '',
     brand: 'ELS',
     title: 'Photobooth',

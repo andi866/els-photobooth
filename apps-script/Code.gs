@@ -37,11 +37,12 @@ function doPost(e) {
   try {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var key = props_().getProperty('UPLOAD_KEY');
-    if (!key) return json_({ ok: false, error: 'Server belum disiapkan: jalankan setup() di editor Apps Script' });
-    if (body.key !== key) return json_({ ok: false, error: 'Kunci upload salah' });
+    var trusted = !!key && body.key === key; // kiosk dengan kunci: tanpa batas
 
-    if (body.action === 'ping') return json_({ ok: true, folder: folder_().getName(), retentionDays: retentionDays_() });
+    if (body.action === 'ping') return json_({ ok: true, trusted: trusted, folder: folder_().getName(), retentionDays: retentionDays_() });
     if (body.action !== 'upload') return json_({ ok: false, error: 'Aksi tidak dikenal' });
+    // Tanpa kunci tetap boleh, tapi dibatasi per jam agar tidak disalahgunakan
+    if (!trusted && !rateOk_()) return json_({ ok: false, error: 'Terlalu banyak foto dalam 1 jam. Coba lagi sebentar lagi.' });
 
     var b64 = String(body.image || '').replace(/^data:image\/[a-z]+;base64,/i, '');
     if (!b64) return json_({ ok: false, error: 'Gambar kosong' });
@@ -65,9 +66,33 @@ function doPost(e) {
   }
 }
 
+/* Batas upload tanpa kunci: ANON_LIMIT_PER_HOUR (bawaan 60) per jam */
+function rateOk_() {
+  var limit = Number(props_().getProperty('ANON_LIMIT_PER_HOUR')) || 60;
+  var cache = CacheService.getScriptCache(), k = 'rl_' + Math.floor(Date.now() / 3600000);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    var n = Number(cache.get(k) || 0);
+    if (n >= limit) return false;
+    cache.put(k, String(n + 1), 3700);
+    return true;
+  } finally { lock.releaseLock(); }
+}
+
 /* ---------- Halaman download (dibuka dari QR) ---------- */
 function doGet(e) {
   var id = e && e.parameter && e.parameter.id;
+  // JSON untuk halaman download di GitHub Pages (d.html)
+  if (id && e.parameter.format === 'json') {
+    try {
+      var f = photoFile_(id);
+      if (!f) return json_({ ok: false, error: 'Foto tidak ditemukan atau sudah kedaluwarsa' });
+      var b = f.getBlob();
+      return json_({ ok: true, name: f.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()),
+        retentionDays: retentionDays_(), created: f.getDateCreated().getTime() });
+    } catch (err) { return json_({ ok: false, error: 'Foto tidak ditemukan' }); }
+  }
   if (!id) {
     return HtmlService.createHtmlOutput('<div style="font-family:sans-serif;padding:40px;text-align:center">' +
       '<h2>ELS Photobooth</h2><p>Server aktif ✅</p></div>').setTitle('ELS Photobooth');

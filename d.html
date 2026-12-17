@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ff7a18">
+  <title>Foto Photobooth Kamu — ELS.ID</title>
+  <link rel="icon" href="assets/els-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; font-family: Poppins, system-ui, sans-serif; color: #1d1a24; min-height: 100vh;
+      background: linear-gradient(150deg, #ff9a3c, #ff6a2b 60%, #ff5f6d) top / 100% 300px no-repeat, #fff8f1; }
+    .wrap { max-width: 520px; margin: 0 auto; padding: 18px 16px 40px; text-align: center; }
+    .logo { height: 46px; filter: brightness(0) invert(1); margin: 6px 0 2px; }
+    h1 { color: #fff; margin: 0 0 16px; font-size: 30px; font-weight: 800; }
+    h1 span { font-family: 'Playfair Display', serif; font-style: italic; font-weight: 600; }
+    .card { background: #fff; border-radius: 24px; padding: 12px; box-shadow: 0 20px 50px rgba(120, 60, 10, .22); min-height: 240px; display: grid; place-items: center; }
+    .card img { width: 100%; display: block; border-radius: 12px; -webkit-touch-callout: default; }
+    .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; border-radius: 999px; padding: 16px;
+      font: 700 17px Poppins, sans-serif; margin-top: 12px; text-decoration: none; cursor: pointer; }
+    .primary { background: linear-gradient(135deg, #ff7a18, #ff5f6d); color: #fff; box-shadow: 0 10px 24px rgba(255, 95, 50, .35); }
+    .story { background: linear-gradient(135deg, #833ab4, #fd1d1d 55%, #fcb045); color: #fff; }
+    .ghost { background: #fff; color: #1d1a24; border: 2px solid #f1e3d6; }
+    .tip { font-size: 14px; color: #6f645c; line-height: 1.6; margin-top: 18px; background: #fff; border-radius: 16px; padding: 12px 16px; text-align: left; }
+    .foot { margin-top: 22px; font-size: 12px; color: #a0958d; line-height: 1.6; }
+    .spinner { width: 46px; height: 46px; border-radius: 50%; border: 5px solid #ffe0c7; border-top-color: #ff7a18; animation: spin .8s linear infinite; margin: 0 auto 10px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .muted { color: #7a6f68; font-size: 14px; }
+    [hidden] { display: none !important; }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1d1a24; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; transition: .3s; pointer-events: none; }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <img class="logo" src="assets/els-id-logo.png" alt="ELS.ID">
+    <h1>Photo<span>booth</span></h1>
+
+    <div class="card" id="card">
+      <div id="loading"><div class="spinner"></div><div class="muted">Mengambil fotomu…</div></div>
+      <img id="photo" alt="Foto photobooth kamu" hidden>
+      <div id="error" hidden></div>
+    </div>
+
+    <div id="actions" hidden>
+      <button class="btn primary" id="btnSave">⬇ Simpan ke Galeri</button>
+      <button class="btn story" id="btnShare" hidden>📸 Bagikan ke Story / WhatsApp</button>
+      <a class="btn ghost" id="btnDownload" download>Unduh file (JPG)</a>
+      <div class="tip">
+        <b>Tips:</b><br>
+        📱 <b>iPhone:</b> tekan <i>Simpan ke Galeri</i> → pilih <i>Simpan Gambar</i>. Atau tekan lama foto → <i>Simpan ke Foto</i>.<br>
+        🤖 <b>Android:</b> tekan <i>Simpan ke Galeri</i>, file masuk ke folder Download / Galeri.<br>
+        ✨ Upload ke Story lalu tag <b>@els.id</b> ya!
+      </div>
+    </div>
+    <p class="foot" id="foot">ELS.ID — Pusat Belanja Komputer</p>
+  </div>
+  <div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var SERVER = 'https://script.google.com/macros/s/AKfycbwbgbBFwdQ31LdVahkoiEusdzzKhQQTJVc5Rtv03khJabP7EbyemoeYBSK5sGAEQO5yIg/exec';
+  var $ = function (id) { return document.getElementById(id); };
+  var id = new URLSearchParams(location.search).get('id') || '';
+  var blob = null, file = null, name = 'ELS-Photobooth.jpg';
+
+  function toast(m) { var t = $('toast'); t.textContent = m; t.classList.add('show'); setTimeout(function () { t.classList.remove('show'); }, 2500); }
+  function fail(msg, retry) {
+    $('loading').hidden = true; $('photo').hidden = true;
+    var e = $('error'); e.hidden = false;
+    e.innerHTML = '<h3>😕 ' + msg + '</h3>' + (retry ? '<button class="btn primary" id="retry">Coba lagi</button>' : '') +
+      '<p class="muted">Kalau tetap gagal, minta bantuan staf ELS ya.</p>';
+    var r = $('retry'); if (r) r.onclick = load;
+  }
+
+  function load() {
+    $('error').hidden = true; $('loading').hidden = false;
+    if (!/^[\w-]{20,}$/.test(id)) { fail('Link foto tidak valid'); return; }
+    fetch(SERVER + '?format=json&id=' + encodeURIComponent(id), { credentials: 'omit' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.ok) { fail(j.error || 'Foto tidak ditemukan'); return; }
+        var bin = atob(j.data), u8 = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        name = j.name || name;
+        blob = new Blob([u8], { type: j.mime || 'image/jpeg' });
+        try { file = new File([blob], name, { type: blob.type }); } catch (e) { file = null; }
+        var url = URL.createObjectURL(blob);
+        $('photo').src = url; $('photo').hidden = false; $('loading').hidden = true;
+        $('btnDownload').href = url; $('btnDownload').setAttribute('download', name);
+        $('actions').hidden = false;
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) $('btnShare').hidden = false;
+        if (j.retentionDays) $('foot').innerHTML = 'Foto tersedia selama ' + j.retentionDays + ' hari, lalu dihapus otomatis.<br>ELS.ID — Pusat Belanja Komputer 🧡';
+      })
+      .catch(function () { fail('Gagal memuat foto. Cek koneksi internet.', true); });
+  }
+
+  function share() {
+    return navigator.share({ files: [file], title: 'Foto Photobooth ELS.ID' }).catch(function () {});
+  }
+  $('btnSave').onclick = function () {
+    // HP yang mendukung share file → muncul menu "Simpan Gambar"; selain itu unduh biasa
+    if (file && navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad|iPod/i.test(navigator.userAgent)) { share(); return; }
+    $('btnDownload').click(); toast('Foto diunduh ✓');
+  };
+  $('btnShare').onclick = share;
+  load();
+})();
+</script>
+</body>
+</html>

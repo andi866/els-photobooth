@@ -79,11 +79,39 @@
     ctx.restore();
   }
   /* Logo (jika diunggah) atau teks brand */
+  /* Warna logo: asli (oranye) di latar terang; putih/emas di latar gelap atau berwarna */
+  function lum(c) {
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c || ''); if (!m) return 1;
+    let h = m[1]; if (h.length === 3) h = h.replace(/./g, x => x + x);
+    const n = parseInt(h, 16); return ((n >> 16) * .299 + ((n >> 8) & 255) * .587 + (n & 255) * .114) / 255;
+  }
+  function tintedLogo(img, fill, w, h) {
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = fill === 'gold' ? goldGrad(x, 0, 0, c.width, 0) : fill; x.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
   function brand(ctx, T, cx, cy, maxW, maxH, o) {
     if (T.logo) {
-      const s = Math.min(maxW / T.logo.width, maxH / T.logo.height);
+      o = o || {};
+      const s = Math.min(maxW / T.logo.width, maxH * 1.25 * (o.logoScale || 1) / T.logo.height); // logo punya baris tagline
       const w = T.logo.width * s, h = T.logo.height * s;
-      ctx.drawImage(T.logo, cx - w / 2, cy - h / 2, w, h); return;
+      const col = o.logoColor || (o.color === undefined ? '#fff' : o.color);
+      let img = T.logo;
+      if (col !== 'original') {
+        if (typeof col !== 'string') img = tintedLogo(T.logo, 'gold', w, h);
+        else if (lum(col) > .72) img = tintedLogo(T.logo, col, w, h);
+      }
+      ctx.save();
+      if (o.glow) { ctx.shadowColor = o.glow; ctx.shadowBlur = h * .35; }
+      else if (o.shadow) { ctx.shadowColor = o.shadow; ctx.shadowBlur = h * .2; ctx.shadowOffsetY = h * .05; }
+      if (o.stroke) { // garis tepi ala stiker
+        const st = tintedLogo(T.logo, o.stroke, w, h), d = Math.max(2, (o.strokeW || h * .1) * .5);
+        for (let a = 0; a < 16; a++) ctx.drawImage(st, cx - w / 2 + Math.cos(a / 8 * Math.PI) * d, cy - h / 2 + Math.sin(a / 8 * Math.PI) * d, w, h);
+      }
+      ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+      ctx.restore(); return;
     }
     text(ctx, (T.brand || '').toUpperCase(), cx, cy, Object.assign({ size: maxH, maxW }, o));
   }
@@ -281,7 +309,7 @@
       under(ctx, s) { ctx.fillStyle = '#1d1a24'; rr(ctx, s.x + 4, s.y + 4, s.w + 16, s.h + 16, 16); ctx.fill(); ctx.fillStyle = '#1d1a24'; rr(ctx, s.x - 8, s.y - 8, s.w + 16, s.h + 16, 16); ctx.fill(); },
       header(ctx, r, T) {
         const cx = r.x + r.w / 2;
-        brand(ctx, T, cx, hx(r, .4), r.w * .72, r.h * .62, { fam: '"Bebas Neue", sans-serif', weight: 400, color: '#ff5f6d', stroke: '#1d1a24', ls: .06 });
+        brand(ctx, T, cx, hx(r, .36), r.w * .72, r.h * .62, { fam: '"Bebas Neue", sans-serif', weight: 400, color: '#ff5f6d', stroke: '#1d1a24', ls: .06, logoScale: .66 });
         pill(ctx, (T.title || '').toUpperCase(), cx, hx(r, .86), { size: r.h * .24, bg: '#ffc542', color: '#1d1a24', fam: '"Bebas Neue", sans-serif', weight: 400, square: true, border: '#1d1a24', rot: -0.03, maxW: r.w * .8 });
       },
       footer(ctx, r, T) {
@@ -573,7 +601,7 @@
       },
       header(ctx, r, T) {
         const cx = r.x + r.w / 2;
-        brand(ctx, T, cx, hx(r, .2), r.w * .4, r.h * .2, { weight: 700, color: '#ff7a18', ls: .4 });
+        brand(ctx, T, cx, hx(r, .2), r.w * .4, r.h * .2, { weight: 700, color: '#ff7a18', ls: .4, logoScale: 1.35 });
         text(ctx, (T.title || '').toUpperCase(), cx, hx(r, .66), { size: r.h * .58, fam: '"Bebas Neue", sans-serif', weight: 400, color: '#fff', ls: .06, maxW: r.w * .86 });
       },
       footer(ctx, r, T) {
@@ -702,5 +730,15 @@
     return Promise.race([Promise.all(FONT_LIST.map(f => document.fonts.load(f).catch(() => null))), new Promise(r => setTimeout(r, 4000))]);
   }
 
-  Object.assign(window.PB, { W, H, LAYOUTS, THEMES, compose, fontsReady });
+  // Kategori template (filter di layar pilih template)
+  const CATS = { korea: 'tren', doodle: 'tren', coquette: 'tren', y2k: 'tren', scrapbook: 'tren', love: 'tren', noir: 'elegan',
+    'els-orange': 'elegan', minimal: 'elegan', luxe: 'elegan', film: 'elegan', neon: 'seru', pastel: 'seru', party: 'seru', tech: 'tech', xmas: 'tahunbaru' };
+  THEMES.forEach(t => { if (!t.cat) t.cat = CATS[t.id] || 'seru'; });
+
+  // Toolkit untuk file template tambahan (themes-extra.js)
+  const TK = { rr, setFont, text, pill, brand, goldGrad, star, snowflake, shadowOn, shadowOff, hx, kw, fk, sparkle, chromeSparkle,
+    heartSticker, starShape, squiggle, crown, smiley, tape, bow, label, arrowDoodle, dotGrid, polka, ymd };
+  Object.defineProperty(TK, 'W', { get: () => W }); Object.defineProperty(TK, 'H', { get: () => H });
+
+  Object.assign(window.PB, { W, H, LAYOUTS, THEMES, compose, fontsReady, TK });
 })();

@@ -3,7 +3,7 @@
   const S = PB.settings;
   const $ = id => document.getElementById(id);
   const state = { screen: 'home', layout: 'strip4', theme: 'korea', bg: 'none', filter: 'normal',
-    shots: [], shooting: false, finalCanvas: null, finalBlob: null, uploadId: 0 };
+    raw: [], shots: [], shooting: false, finalCanvas: null, finalBlob: null, uploadId: 0 };
   let backgrounds = PB.BACKGROUNDS.slice();
   let logoImg = null;
 
@@ -79,8 +79,9 @@
   }
   function stopHomeRotation() { clearInterval(homeTimer); }
   function refreshHomeBrand() {
-    $('homeEyebrow').textContent = S.brand || '';
-    $('homeLogo').innerHTML = S.logo ? `<img src="${S.logo}" alt="">` : '';
+    const src = S.logo || PB.DEFAULT_LOGO;
+    $('homeEyebrow').textContent = src ? '' : (S.brand || '');
+    $('homeLogo').innerHTML = src ? `<img src="${src}" alt="ELS.ID"${S.logo ? '' : ' class="logo-white"'}>` : '';
   }
 
   $('btnStart').addEventListener('click', async () => {
@@ -107,12 +108,47 @@
       $('layoutTabs').appendChild(b);
     });
   }
+  const TPL_CATS = [['all', 'Semua'], ['tren', 'Tren & Lucu'], ['tech', 'Teknologi / IT'], ['tahunbaru', 'Tahun Baru & Natal'], ['elegan', 'Elegan & Minimal'], ['seru', 'Seru & Warna']];
+  const BG_CATS = [['all', 'Semua'], ['studio', 'Studio'], ['estetik', 'Estetik'], ['tech', 'Teknologi'], ['tahunbaru', 'Tahun Baru'], ['kota', 'Kota & Alam'], ['custom', 'Kustom']];
+  let tplCat = 'all', reviewCat = 'all', bgCat = 'all';
+
+  function buildCats(boxId, cats, current, onPick) {
+    const box = $(boxId); box.innerHTML = '';
+    cats.forEach(([id, name]) => {
+      const b = document.createElement('button'); b.className = 'cat' + (id === current ? ' active' : ''); b.textContent = name;
+      b.onclick = () => onPick(id); box.appendChild(b);
+    });
+  }
+  /* Gambar thumbnail bertahap agar layar tidak macet */
+  const lazyJobs = {};
+  function renderLazy(key, jobs) {
+    const my = lazyJobs[key] = (lazyJobs[key] || 0) + 1; let i = 0;
+    const step = () => {
+      if (my !== lazyJobs[key]) return;
+      const t0 = performance.now();
+      while (i < jobs.length && performance.now() - t0 < 24) jobs[i++]();
+      if (i < jobs.length) setTimeout(step, 0);
+    };
+    setTimeout(step, 0);
+  }
+  const thumbCache = new Map();
+  function templateThumb(layoutId, themeId) {
+    const k = layoutId + '|' + themeId;
+    if (!thumbCache.has(k)) thumbCache.set(k, PB.compose(document.createElement('canvas'), { layout: layoutId, theme: themeId, texts: texts(), scale: .2 }));
+    const src = thumbCache.get(k), c = document.createElement('canvas');
+    c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); return c;
+  }
+
   function buildTemplateGrid() {
+    buildCats('tplCats', TPL_CATS, tplCat, id => { tplCat = id; buildTemplateGrid(); });
     const grid = $('templateGrid'); grid.innerHTML = '';
-    PB.THEMES.forEach(t => {
+    const jobs = [];
+    PB.THEMES.filter(t => tplCat === 'all' || t.cat === tplCat).forEach(t => {
       const card = document.createElement('button');
       card.className = 'tpl-card' + (t.id === state.theme ? ' active' : '');
-      card.appendChild(PB.compose(document.createElement('canvas'), { layout: state.layout, theme: t.id, texts: texts(), scale: .2 }));
+      const holder = document.createElement('div'); holder.className = 'thumb-holder';
+      holder.style.aspectRatio = (layout().cw || 1200) + '/' + (layout().ch || 1800);
+      card.appendChild(holder);
       const sp = document.createElement('span'); sp.textContent = t.name; card.appendChild(sp);
       card.onclick = () => {
         state.theme = t.id;
@@ -120,9 +156,11 @@
       };
       card.ondblclick = () => goCamera();
       grid.appendChild(card);
+      jobs.push(() => holder.appendChild(templateThumb(state.layout, t.id)));
     });
+    renderLazy('tpl', jobs);
   }
-  function goCamera() { state.shots = []; show('camera'); }
+  function goCamera() { state.raw = []; state.shots = []; state.bg = 'none'; state.filter = 'normal'; show('camera'); }
   $('btnToCamera').addEventListener('click', goCamera);
 
   /* ---------- KAMERA ---------- */
@@ -135,7 +173,7 @@
     let w = availW, h = w / L.aspect;
     if (h > availH) { h = availH; w = h * L.aspect; }
     box.style.width = Math.max(200, w) + 'px'; box.style.height = Math.max(200 / L.aspect, h) + 'px';
-    const iw = Math.min(960, Math.round(Math.max(200, w) * (window.devicePixelRatio > 1 ? 1.5 : 1)));
+    const iw = Math.min(1280, Math.round(Math.max(200, w) * (window.devicePixelRatio > 1 ? 1.5 : 1)));
     pv.width = iw; pv.height = Math.round(iw / L.aspect);
   }
   window.addEventListener('resize', () => { if (state.screen === 'camera') sizePreview(); });
@@ -143,16 +181,13 @@
   function startPreview() {
     stopPreview();
     requestAnimationFrame(sizePreview);
-    $('camTitle').textContent = `${layout().name} · ${PB.THEMES.find(t => t.id === state.theme).name}`;
+    const th = PB.THEMES.find(t => t.id === state.theme);
+    $('camTitle').textContent = `${layout().name} · ${th ? th.name : ''}`;
     $('shotCounter').textContent = '';
     $('countdown').textContent = '';
     renderThumbs();
-    updateSegBadge();
     const loop = () => {
-      if (PB.cam.ready) {
-        if (bgObj().id !== 'none') PB.camera.updateMask();
-        PB.camera.render(pvCtx, pv.width, pv.height, bgObj(), layout().aspect);
-      }
+      if (PB.cam.ready) PB.camera.renderPreview(pvCtx, pv.width, pv.height, layout().aspect);
       $('demoNote').hidden = !PB.cam.demo;
       pvRaf = requestAnimationFrame(loop);
     };
@@ -160,56 +195,14 @@
   }
   function stopPreview() { if (pvRaf) cancelAnimationFrame(pvRaf); pvRaf = null; }
 
-  function updateSegBadge() {
-    const b = $('segBadge'), st = PB.seg.status;
-    if (bgObj().id === 'none' || st === 'ready') { b.hidden = true; return; }
-    b.hidden = false;
-    b.textContent = st === 'error' ? 'Latar virtual tidak tersedia (cek internet)' : 'Memuat AI latar…';
-  }
-
-  function buildBgGrid() {
-    const g = $('bgGrid'); g.innerHTML = '';
-    backgrounds.forEach(bg => {
-      const b = document.createElement('button');
-      b.className = 'bg-chip' + (bg.id === state.bg ? ' active' : '');
-      if (bg.id === 'none' || bg.id === 'blur') {
-        const c = document.createElement('canvas'); c.width = c.height = 120; const x = c.getContext('2d');
-        const gr = x.createLinearGradient(0, 0, 120, 120);
-        gr.addColorStop(0, bg.id === 'none' ? '#cfc6be' : '#a5b4fc'); gr.addColorStop(1, bg.id === 'none' ? '#8f8379' : '#6366f1');
-        x.fillStyle = gr; x.fillRect(0, 0, 120, 120);
-        x.fillStyle = '#fff'; x.font = '44px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-        x.fillText(bg.id === 'none' ? '📷' : '💧', 60, 52);
-        b.appendChild(c);
-      } else b.appendChild(cloneCanvas(PB.getBackgroundCanvas(bg, 160, 160)));
-      const sp = document.createElement('span'); sp.textContent = bg.name; b.appendChild(sp);
-      b.onclick = () => {
-        state.bg = bg.id; g.querySelectorAll('.bg-chip').forEach(c => c.classList.remove('active')); b.classList.add('active');
-        if (bg.id !== 'none' && PB.seg.status === 'idle') PB.camera.loadSegmenter().then(updateSegBadge);
-        updateSegBadge();
-      };
-      g.appendChild(b);
-    });
-  }
   function cloneCanvas(src) { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); return c; }
-
-  function buildFilterRow() {
-    const r = $('filterRow'); r.innerHTML = '';
-    PB.FILTERS.forEach(f => {
-      const b = document.createElement('button'); b.className = 'chip' + (f.id === state.filter ? ' active' : ''); b.textContent = f.name;
-      b.onclick = () => { state.filter = f.id; r.querySelectorAll('.chip').forEach(c => c.classList.remove('active')); b.classList.add('active'); applyPreviewFilter(); };
-      r.appendChild(b);
-    });
-    applyPreviewFilter();
+  function smallCopy(src, h) {
+    const c = document.createElement('canvas'); c.height = h; c.width = Math.round(h * src.width / src.height);
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c;
   }
-  function applyPreviewFilter() { pv.style.filter = filterObj().css === 'none' ? '' : filterObj().css; }
-
   function renderThumbs() {
     const t = $('shotThumbs'); t.innerHTML = '';
-    state.shots.forEach(s => { const c = cloneCanvasSmall(s); t.appendChild(c); });
-  }
-  function cloneCanvasSmall(src) {
-    const c = document.createElement('canvas'); c.height = 108; c.width = Math.round(108 * src.width / src.height);
-    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); c.style.filter = pv.style.filter; return c;
+    (state.raw || []).forEach(s => t.appendChild(smallCopy(s, 108)));
   }
 
   async function countdown(n) {
@@ -225,28 +218,119 @@
   $('btnShoot').addEventListener('click', async () => {
     if (state.shooting || !PB.cam.ready) return;
     state.shooting = true; $('btnShoot').disabled = true; $('btnCamBack').disabled = true;
-    state.shots = []; renderThumbs();
+    state.raw = []; renderThumbs();
     const L = layout();
     try {
       for (let i = 0; i < L.shots; i++) {
         $('shotCounter').textContent = L.shots > 1 ? `Foto ${i + 1} dari ${L.shots}` : '';
         await countdown(Math.max(1, +S.countdown || 3));
-        const shot = PB.camera.capture(bgObj(), L.aspect);
+        const shot = PB.camera.capture(L.aspect);
         shutterSound();
         const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-        state.shots.push(shot); renderThumbs();
+        state.raw.push(shot); renderThumbs();
         if (i < L.shots - 1) await sleep(1300);
       }
-      await sleep(500);
+      await sleep(400);
+      state.bg = 'none'; state.filter = 'normal'; state.shots = state.raw.slice();
+      // siapkan masker orang di belakang layar agar ganti latar terasa cepat
+      state.raw.forEach(p => PB.camera.maskFor(p).catch(() => {}));
       await buildFinal();
-      show('review');
+      openEditor();
     } finally {
       state.shooting = false; $('btnShoot').disabled = false; $('btnCamBack').disabled = false;
     }
   });
   $('btnCamBack').addEventListener('click', () => show('template'));
 
-  /* ---------- REVIEW ---------- */
+  /* ---------- REVIEW / EDITOR ---------- */
+  let editTab = 'bg';
+  function openEditor() {
+    show('review');
+    setTab(editTab);
+    buildBgGrid(); buildFilterGrid();
+  }
+  function setTab(tab) {
+    editTab = tab;
+    document.querySelectorAll('#editTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.tab-pane').forEach(p => { p.hidden = p.dataset.pane !== tab; });
+    if (tab === 'tpl') buildReviewTemplates();
+  }
+  document.querySelectorAll('#editTabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  function busy(on) { $('reviewBusy').hidden = !on; }
+
+  function bgThumb(bg) {
+    if (bg.id === 'none' || bg.id === 'blur') {
+      const c = document.createElement('canvas'); c.width = c.height = 120; const x = c.getContext('2d');
+      const gr = x.createLinearGradient(0, 0, 120, 120);
+      gr.addColorStop(0, bg.id === 'none' ? '#cfc6be' : '#a5b4fc'); gr.addColorStop(1, bg.id === 'none' ? '#8f8379' : '#6366f1');
+      x.fillStyle = gr; x.fillRect(0, 0, 120, 120);
+      x.fillStyle = '#fff'; x.font = '44px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(bg.id === 'none' ? '📷' : '💧', 60, 52);
+      return c;
+    }
+    return cloneCanvas(PB.getBackgroundCanvas(bg, 160, 160));
+  }
+  function bgCategory(bg) {
+    if (bg.cat) return bg.cat;
+    if (bg.img) return 'custom';
+    return ({ 'studio-orange': 'studio', 'studio-white': 'studio', 'studio-dark': 'studio', bokeh: 'estetik', synth: 'estetik',
+      sunset: 'kota', pastel: 'estetik', aurora: 'kota', tech: 'tech', snow: 'tahunbaru' })[bg.id] || 'basic';
+  }
+  function buildBgGrid() {
+    buildCats('bgCats', BG_CATS, bgCat, id => { bgCat = id; buildBgGrid(); });
+    const g = $('bgGrid'); g.innerHTML = '';
+    const jobs = [];
+    backgrounds.filter(bg => { const c = bgCategory(bg); return c === 'basic' || bgCat === 'all' || c === bgCat; }).forEach(bg => {
+      const b = document.createElement('button');
+      b.className = 'bg-chip' + (bg.id === state.bg ? ' active' : '');
+      const sp = document.createElement('span'); sp.textContent = bg.name; b.appendChild(sp);
+      jobs.push(() => b.insertBefore(bgThumb(bg), sp));
+      b.onclick = async () => {
+        state.bg = bg.id; g.querySelectorAll('.bg-chip').forEach(c => c.classList.remove('active')); b.classList.add('active');
+        await refresh();
+      };
+      g.appendChild(b);
+    });
+    renderLazy('bg', jobs);
+  }
+  function markBg() { $('bgGrid').querySelectorAll('.bg-chip').forEach(c => c.classList.toggle('active', c.textContent === bgObj().name)); }
+
+  function buildFilterGrid() {
+    const r = $('filterRow'); r.innerHTML = '';
+    const sample = state.shots[0];
+    PB.FILTERS.forEach(f => {
+      const b = document.createElement('button'); b.className = 'filter-card' + (f.id === state.filter ? ' active' : '');
+      if (sample) { const c = smallCopy(sample, 90); if (f.css !== 'none') c.style.filter = f.css; b.appendChild(c); }
+      const sp = document.createElement('span'); sp.textContent = f.name; b.appendChild(sp);
+      b.onclick = async () => {
+        state.filter = f.id; r.querySelectorAll('.filter-card').forEach(c => c.classList.remove('active')); b.classList.add('active');
+        await buildFinal();
+      };
+      r.appendChild(b);
+    });
+  }
+
+  /* Terapkan latar ke foto asli */
+  let refreshToken = 0;
+  async function refresh() {
+    const tk = ++refreshToken, bg = bgObj();
+    if (bg.id === 'none') state.shots = state.raw.slice();
+    else {
+      busy(true);
+      try {
+        const masks = await Promise.all(state.raw.map(p => PB.camera.maskFor(p)));
+        if (tk !== refreshToken) return;
+        state.shots = state.raw.map((p, i) => PB.camera.composite(p, masks[i], bg));
+      } catch (e) {
+        toast(e.message || 'Latar gagal diterapkan');
+        state.bg = 'none'; state.shots = state.raw.slice(); markBg();
+      } finally { if (tk === refreshToken) busy(false); }
+    }
+    if (tk !== refreshToken) return;
+    await buildFinal();
+    buildFilterGrid();
+  }
+
   async function buildFinal() {
     await PB.fontsReady();
     state.finalCanvas = PB.compose(document.createElement('canvas'), {
@@ -254,19 +338,27 @@
     });
     state.finalBlob = null;
     $('reviewImg').src = state.finalCanvas.toDataURL('image/jpeg', .9);
-    buildReviewTemplates();
+    if (editTab === 'tpl' && state.screen === 'review') buildReviewTemplates();
   }
   function buildReviewTemplates() {
+    buildCats('reviewCats', TPL_CATS, reviewCat, id => { reviewCat = id; buildReviewTemplates(); });
     const box = $('reviewTemplates'); box.innerHTML = '';
-    PB.THEMES.forEach(t => {
+    const jobs = [];
+    PB.THEMES.filter(t => reviewCat === 'all' || t.cat === reviewCat).forEach(t => {
       const b = document.createElement('button'); b.className = t.id === state.theme ? 'active' : '';
-      b.appendChild(PB.compose(document.createElement('canvas'), { layout: state.layout, theme: t.id, photos: state.shots, filter: filterObj().css, texts: texts(), scale: .14 }));
-      b.appendChild(document.createTextNode(t.name));
-      b.onclick = async () => { state.theme = t.id; await buildFinal(); };
+      const holder = document.createElement('div'); holder.className = 'thumb-holder';
+      holder.style.aspectRatio = (layout().cw || 1200) + '/' + (layout().ch || 1800);
+      b.appendChild(holder); b.appendChild(document.createTextNode(t.name));
+      b.onclick = async () => {
+        state.theme = t.id; box.querySelectorAll('button').forEach(x => x.classList.remove('active')); b.classList.add('active');
+        await buildFinal();
+      };
       box.appendChild(b);
+      jobs.push(() => holder.appendChild(PB.compose(document.createElement('canvas'), { layout: state.layout, theme: t.id, photos: state.shots, filter: filterObj().css, texts: texts(), scale: .14 })));
     });
+    renderLazy('review', jobs);
   }
-  $('btnRetake').addEventListener('click', () => { state.shots = []; show('camera'); });
+  $('btnRetake').addEventListener('click', () => { state.raw = []; state.shots = []; show('camera'); });
   $('btnAccept').addEventListener('click', () => goResult());
 
   /* ---------- HASIL + QR ---------- */
@@ -316,8 +408,8 @@
   async function doUpload() {
     const myId = ++state.uploadId;
     $('qrNote').textContent = '';
-    if (!baseUrl() || !S.uploadKey) {
-      setQrState('error', '<b>QR belum aktif di perangkat ini.</b><br>Admin: buka <b>link setup kiosk</b> sekali di browser ini, atau isi <b>Kunci upload</b> di ⚙ Pengaturan.<br>Sementara, gunakan tombol Cetak / Unduh.');
+    if (!baseUrl()) {
+      setQrState('error', '<b>QR belum aktif.</b><br>Admin: isi URL server di ⚙ Pengaturan.<br>Sementara, gunakan tombol Cetak / Unduh.');
       return;
     }
     setQrState('loading');
@@ -325,14 +417,14 @@
       const image = await blobToDataUrl(state.finalBlob);
       const j = await postServer({ action: 'upload', key: S.uploadKey, image, layout: state.layout, theme: state.theme });
       if (myId !== state.uploadId) return;
-      const url = baseUrl() + '?id=' + encodeURIComponent(j.id);
+      const url = (S.downloadPage || PB.DEFAULTS.downloadPage) + '?id=' + encodeURIComponent(j.id);
       drawQr(url);
       setQrState('qr');
       $('qrNote').textContent = j.retentionDays ? `Foto tersedia selama ${j.retentionDays} hari.` : '';
     } catch (e) {
       if (myId !== state.uploadId) return;
       console.error(e);
-      const msg = /kunci/i.test(e.message || '') ? 'Kunci upload di perangkat ini salah — buka lagi link setup kiosk.' : (e.message || String(e));
+      const msg = /fetch|network/i.test(e.message || '') ? 'Tidak ada koneksi internet.' : (e.message || String(e));
       setQrState('error', 'Gagal membuat QR: ' + escapeHtml(msg) + '<br><button class="btn btn-ghost sm" id="btnRetryUpload">Coba lagi</button>');
       const rb = $('btnRetryUpload'); if (rb) rb.onclick = doUpload;
     }
@@ -441,7 +533,9 @@
   /* ---------- init ---------- */
   async function loadLogo() {
     logoImg = null;
-    if (S.logo) try { logoImg = await PB.loadImage(S.logo); } catch (e) { logoImg = null; }
+    const src = S.logo || PB.DEFAULT_LOGO; // bawaan: logo resmi ELS.ID
+    if (src) try { logoImg = await PB.loadImage(src); } catch (e) { logoImg = null; }
+    thumbCache.clear();
   }
   async function loadCustomBackgrounds() {
     const list = await PB.bgStore.all();
@@ -460,12 +554,12 @@
     await loadLogo();
     refreshHomeBrand();
     await PB.fontsReady();
-    buildLayoutTabs(); buildTemplateGrid(); buildFilterRow();
+    buildLayoutTabs(); buildTemplateGrid();
     await loadCustomBackgrounds();
     show('home');
     keepAwake();
-    if (PB.keyFromLink) toast('Kunci server tersimpan ✓ QR aktif di perangkat ini', 5000);
-    PB.camera.loadSegmenter(); // muat AI latar di belakang layar
+    if (PB.keyFromLink) toast('Kunci server tersimpan ✓', 5000);
+    PB.camera.loadSegmenter(); // muat AI latar di belakang layar (dipakai setelah foto)
   }
   window.PBApp = { state, show, compose: () => buildFinal() };
   init();

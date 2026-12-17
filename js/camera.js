@@ -1,4 +1,5 @@
-/* Kamera + pemisahan orang dari latar (MediaPipe Selfie Segmenter, berjalan di browser) */
+/* Kamera + pemisahan orang dari latar (MediaPipe Selfie Segmenter, berjalan di browser).
+ * Alur: preview & jepret memakai gambar ASLI (tajam), latar virtual diterapkan SETELAH foto. */
 (function () {
   const S = PB.settings;
   const video = document.getElementById('video');
@@ -7,8 +8,7 @@
   const MODEL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
 
   const cam = { stream: null, demo: false, ready: false, source: video, srcW: 0, srcH: 0 };
-  const seg = { status: 'idle', segmenter: null, maskCanvas: null, maskCtx: null, maskData: null, invert: false, lastTs: 0, input: null, inputCtx: null };
-  const work = { person: document.createElement('canvas'), tmp: document.createElement('canvas') };
+  const seg = { status: 'idle', segmenter: null, error: null };
 
   /* ---------- Kamera ---------- */
   async function listCameras() {
@@ -79,120 +79,124 @@
     cam.demo = true; cam.source = c; cam.srcW = 1280; cam.srcH = 720;
   }
 
-  /* ---------- Segmentasi ---------- */
-  async function loadSegmenter() {
-    if (seg.status === 'loading' || seg.status === 'ready') return seg.status;
-    seg.status = 'loading';
-    try {
-      const mp = await import(`${MP_BASE}/vision_bundle.mjs`);
-      const fileset = await mp.FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
-      const make = delegate => mp.ImageSegmenter.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: MODEL, delegate },
-        runningMode: 'VIDEO', outputCategoryMask: false, outputConfidenceMasks: true
-      });
-      try { seg.segmenter = await make('GPU'); } catch (e) { console.warn('GPU gagal, pakai CPU', e); seg.segmenter = await make('CPU'); }
-      seg.status = 'ready';
-    } catch (e) {
-      console.warn('Segmenter gagal dimuat', e);
-      seg.status = 'error'; seg.error = e;
-    }
-    return seg.status;
-  }
-
-  /* Jalankan segmentasi pada frame sekarang -> perbarui seg.maskCanvas */
-  function updateMask() {
-    if (seg.status !== 'ready' || !cam.srcW) return false;
-    const iw = 384, ih = Math.round(384 * cam.srcH / cam.srcW);
-    if (!seg.input) { seg.input = document.createElement('canvas'); seg.inputCtx = seg.input.getContext('2d', { willReadFrequently: false }); }
-    if (seg.input.width !== iw || seg.input.height !== ih) { seg.input.width = iw; seg.input.height = ih; }
-    seg.inputCtx.drawImage(cam.source, 0, 0, iw, ih);
-    let ts = performance.now(); if (ts <= seg.lastTs) ts = seg.lastTs + 1; seg.lastTs = ts;
-    try {
-      seg.segmenter.segmentForVideo(seg.input, ts, result => {
-        const m = result.confidenceMasks && result.confidenceMasks[0];
-        if (!m) return;
-        const mw = m.width, mh = m.height, arr = m.getAsFloat32Array();
-        if (!seg.maskCanvas) { seg.maskCanvas = document.createElement('canvas'); seg.maskCtx = seg.maskCanvas.getContext('2d'); }
-        if (seg.maskCanvas.width !== mw || seg.maskCanvas.height !== mh) { seg.maskCanvas.width = mw; seg.maskCanvas.height = mh; seg.maskData = seg.maskCtx.createImageData(mw, mh); }
-        decideInvert(arr, mw, mh);
-        const d = seg.maskData.data, inv = seg.invert;
-        for (let i = 0, n = arr.length; i < n; i++) {
-          let v = inv ? 1 - arr[i] : arr[i];
-          v = v < .35 ? 0 : v > .65 ? 1 : (v - .35) / .3; // tepi lebih tegas
-          d[i * 4 + 3] = v * 255;
-        }
-        seg.maskCtx.putImageData(seg.maskData, 0, 0);
-      });
-      return true;
-    } catch (e) { console.warn('segmentForVideo', e); return false; }
-  }
-
-  /* Model bisa mengeluarkan peluang "orang" atau "latar"; tentukan otomatis */
-  function decideInvert(arr, w, h) {
-    if (S.maskMode === 'normal') { seg.invert = false; return; }
-    if (S.maskMode === 'invert') { seg.invert = true; return; }
-    const at = (fx, fy) => arr[Math.floor(fy * (h - 1)) * w + Math.floor(fx * (w - 1))];
-    const center = (at(.5, .75) + at(.45, .85) + at(.55, .85) + at(.5, .95)) / 4;
-    const corners = (at(.03, .03) + at(.97, .03) + at(.03, .3) + at(.97, .3)) / 4;
-    if (center > .6 && corners < .4) seg.invert = false;
-    else if (center < .4 && corners > .6) seg.invert = true;
-  }
-
-  /* ---------- Render satu frame ke kanvas dengan rasio tertentu ---------- */
+  /* ---------- Potong sesuai rasio slot ---------- */
   function cropFor(aspect) {
     const sw0 = cam.srcW, sh0 = cam.srcH;
     let sw = sw0, sh = sw0 / aspect;
     if (sh > sh0) { sh = sh0; sw = sh0 * aspect; }
     return { sx: (sw0 - sw) / 2, sy: (sh0 - sh) / 2, sw, sh };
   }
-
-  function drawSource(ctx, src, crop, scaleX, w, h, mirror) {
+  function drawCrop(ctx, crop, w, h) {
     ctx.save();
-    if (mirror) { ctx.translate(w, 0); ctx.scale(-1, 1); }
-    ctx.drawImage(src, crop.sx * scaleX, crop.sy * scaleX, crop.sw * scaleX, crop.sh * scaleX, 0, 0, w, h);
+    if (S.mirror) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+    ctx.drawImage(cam.source, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, w, h);
     ctx.restore();
   }
 
-  /**
-   * @param ctx  konteks tujuan (ukuran w×h)
-   * @param bg   objek latar dari PB.BACKGROUNDS / kustom
-   */
-  function render(ctx, w, h, bg, aspect) {
+  /* Preview langsung (gambar asli, tanpa AI) */
+  function renderPreview(ctx, w, h, aspect) {
     if (!cam.srcW) return;
-    const crop = cropFor(aspect), mirror = !!S.mirror;
-    const useSeg = bg && bg.id !== 'none' && seg.status === 'ready' && seg.maskCanvas;
-    if (!useSeg) { drawSource(ctx, cam.source, crop, 1, w, h, mirror); return; }
-
-    const p = work.person;
-    if (p.width !== w || p.height !== h) { p.width = w; p.height = h; }
-    const pc = p.getContext('2d');
-    pc.globalCompositeOperation = 'copy';
-    pc.filter = `blur(${Math.max(1.5, w / 320).toFixed(1)}px)`;
-    drawSource(pc, seg.maskCanvas, crop, seg.maskCanvas.width / cam.srcW, w, h, mirror);
-    pc.filter = 'none';
-    pc.globalCompositeOperation = 'source-in';
-    drawSource(pc, cam.source, crop, 1, w, h, mirror);
-    pc.globalCompositeOperation = 'source-over';
-
-    if (bg.id === 'blur') {
-      ctx.save(); ctx.filter = `blur(${Math.round(w / 60)}px)`;
-      drawSource(ctx, cam.source, crop, 1, w, h, mirror);
-      ctx.restore();
-    } else {
-      ctx.drawImage(PB.getBackgroundCanvas(bg, w, h), 0, 0, w, h);
-    }
-    ctx.drawImage(p, 0, 0);
+    drawCrop(ctx, cropFor(aspect), w, h);
   }
 
-  /* Ambil foto resolusi penuh sesuai rasio slot */
-  function capture(bg, aspect) {
-    if (bg && bg.id !== 'none') updateMask();
-    const crop = cropFor(aspect);
-    const c = document.createElement('canvas');
+  /* Jepret resolusi penuh (gambar asli) */
+  function capture(aspect) {
+    const crop = cropFor(aspect), c = document.createElement('canvas');
     c.width = Math.round(crop.sw); c.height = Math.round(crop.sh);
-    render(c.getContext('2d'), c.width, c.height, bg, aspect);
+    drawCrop(c.getContext('2d'), crop, c.width, c.height);
     return c;
   }
 
-  Object.assign(window.PB, { cam, seg, camera: { start, stop, listCameras, loadSegmenter, updateMask, render, capture } });
+  /* ---------- Segmentasi foto diam ---------- */
+  async function loadSegmenter() {
+    if (seg.status === 'ready') return 'ready';
+    if (seg.loading) return seg.loading;
+    seg.status = 'loading';
+    seg.loading = (async () => {
+      try {
+        const mp = await import(`${MP_BASE}/vision_bundle.mjs`);
+        const fileset = await mp.FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
+        const make = delegate => mp.ImageSegmenter.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: MODEL, delegate },
+          runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true
+        });
+        try { seg.segmenter = await make('GPU'); } catch (e) { console.warn('GPU gagal, pakai CPU', e); seg.segmenter = await make('CPU'); }
+        seg.status = 'ready';
+      } catch (e) {
+        console.warn('Segmenter gagal dimuat', e);
+        seg.status = 'error'; seg.error = e;
+      }
+      seg.loading = null;
+      return seg.status;
+    })();
+    return seg.loading;
+  }
+
+  /* Masker orang (kanvas, alpha = orang) untuk satu foto. Hasil di-cache di foto. */
+  async function maskFor(photo) {
+    if (photo._mask) return photo._mask;
+    if ((await loadSegmenter()) !== 'ready') throw new Error('AI latar belum tersedia (cek internet)');
+    const maxSide = 640, sc = Math.min(1, maxSide / Math.max(photo.width, photo.height));
+    const inp = document.createElement('canvas');
+    inp.width = Math.round(photo.width * sc); inp.height = Math.round(photo.height * sc);
+    inp.getContext('2d').drawImage(photo, 0, 0, inp.width, inp.height);
+    let out = null;
+    seg.segmenter.segment(inp, result => {
+      const m = result.confidenceMasks && result.confidenceMasks[0];
+      if (!m) return;
+      const mw = m.width, mh = m.height, arr = m.getAsFloat32Array();
+      const inv = decideInvert(arr, mw, mh);
+      const c = document.createElement('canvas'); c.width = mw; c.height = mh;
+      const cx = c.getContext('2d'), id = cx.createImageData(mw, mh), d = id.data;
+      for (let i = 0, n = arr.length; i < n; i++) {
+        let v = inv ? 1 - arr[i] : arr[i];
+        v = v < .3 ? 0 : v > .7 ? 1 : (v - .3) / .4;
+        d[i * 4 + 3] = v * 255;
+      }
+      cx.putImageData(id, 0, 0);
+      out = c;
+    });
+    if (!out) throw new Error('Gagal memproses foto');
+    photo._mask = out;
+    return out;
+  }
+
+  /* Model bisa mengeluarkan peluang "orang" atau "latar"; tentukan otomatis */
+  function decideInvert(arr, w, h) {
+    if (S.maskMode === 'normal') return false;
+    if (S.maskMode === 'invert') return true;
+    const at = (fx, fy) => arr[Math.floor(fy * (h - 1)) * w + Math.floor(fx * (w - 1))];
+    const center = (at(.5, .75) + at(.45, .85) + at(.55, .85) + at(.5, .95)) / 4;
+    const corners = (at(.03, .03) + at(.97, .03) + at(.03, .3) + at(.97, .3)) / 4;
+    return center < corners;
+  }
+
+  /* Gabungkan foto asli + masker + latar → kanvas baru */
+  function composite(photo, mask, bg) {
+    if (!bg || bg.id === 'none' || !mask) return photo;
+    const w = photo.width, h = photo.height;
+    const person = document.createElement('canvas'); person.width = w; person.height = h;
+    const pc = person.getContext('2d');
+    pc.filter = `blur(${Math.max(1.5, w / 380).toFixed(1)}px)`; // tepi halus
+    pc.drawImage(mask, 0, 0, w, h);
+    pc.filter = 'none';
+    // Kencangkan tepi sedikit ke dalam agar warna latar asli (halo) tidak ikut
+    const id = pc.getImageData(0, 0, w, h), d = id.data, lut = new Uint8ClampedArray(256);
+    for (let i = 0; i < 256; i++) { const t = Math.min(1, Math.max(0, (i / 255 - .42) / .46)); lut[i] = Math.round(t * t * (3 - 2 * t) * 255); }
+    for (let i = 3; i < d.length; i += 4) d[i] = lut[d[i]];
+    pc.putImageData(id, 0, 0);
+    pc.globalCompositeOperation = 'source-in';
+    pc.drawImage(photo, 0, 0);
+    const out = document.createElement('canvas'); out.width = w; out.height = h;
+    const ctx = out.getContext('2d');
+    if (bg.id === 'blur') {
+      ctx.filter = `blur(${Math.round(w / 55)}px)`;
+      ctx.drawImage(photo, -w * .04, -h * .04, w * 1.08, h * 1.08);
+      ctx.filter = 'none';
+    } else ctx.drawImage(PB.getBackgroundCanvas(bg, w, h), 0, 0, w, h);
+    ctx.drawImage(person, 0, 0);
+    return out;
+  }
+
+  Object.assign(window.PB, { cam, seg, camera: { start, stop, listCameras, loadSegmenter, renderPreview, capture, maskFor, composite } });
 })();
