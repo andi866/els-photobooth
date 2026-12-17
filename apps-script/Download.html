@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Poppins, system-ui, sans-serif; color: #1d1a24; min-height: 100vh;
+      background: linear-gradient(160deg, #ff9a3c 0%, #ff5f6d 45%, #fff8f1 45.1%); }
+    .wrap { max-width: 520px; margin: 0 auto; padding: 22px 18px 40px; text-align: center; }
+    .brand { color: #fff; letter-spacing: .4em; font-weight: 800; font-size: 14px; margin: 4px 0 0; }
+    h1 { color: #fff; margin: 2px 0 18px; font-size: 34px; font-weight: 800; }
+    h1 span { font-family: 'Playfair Display', serif; font-style: italic; font-weight: 600; }
+    .card { background: #fff; border-radius: 24px; padding: 14px; box-shadow: 0 20px 50px rgba(120, 60, 10, .2); }
+    .card img { width: 100%; display: block; border-radius: 12px; -webkit-touch-callout: default; }
+    .btn { display: block; width: 100%; border: 0; border-radius: 999px; padding: 16px; font: 700 18px Poppins, sans-serif; margin-top: 14px; text-decoration: none; cursor: pointer; }
+    .primary { background: linear-gradient(135deg, #ff7a18, #ff5f6d); color: #fff; box-shadow: 0 10px 24px rgba(255, 95, 50, .35); }
+    .ghost { background: #fff; color: #1d1a24; border: 2px solid #f1e3d6; }
+    .tip { font-size: 14px; color: #7a6f68; line-height: 1.6; margin-top: 18px; background: #fff; border-radius: 16px; padding: 12px 16px; text-align: left; }
+    .foot { margin-top: 26px; font-size: 12px; color: #a0958d; }
+    .empty { background: #fff; border-radius: 24px; padding: 40px 24px; box-shadow: 0 20px 50px rgba(120, 60, 10, .2); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <p class="brand"><?= brand.toUpperCase() ?></p>
+    <h1>Photo<span>booth</span></h1>
+    <? if (found) { ?>
+      <div class="card"><img id="photo" src="<?!= dataUrl ?>" alt="Foto photobooth"></div>
+      <a class="btn primary" id="dl" download="<?= name ?>" href="<?!= dataUrl ?>">⬇ Simpan Foto</a>
+      <button class="btn ghost" id="share" style="display:none">📤 Bagikan</button>
+      <div class="tip">
+        <b>Tidak bisa tersimpan?</b><br>
+        📱 <b>iPhone:</b> tekan lama foto di atas → <i>Simpan ke Foto</i>.<br>
+        🤖 <b>Android:</b> tekan lama foto → <i>Download gambar</i>.
+      </div>
+      <p class="foot">Foto tersedia selama <?= retention ?> hari, lalu dihapus otomatis.<br>Terima kasih sudah berkunjung 🧡</p>
+    <? } else { ?>
+      <div class="empty">
+        <h2>Foto tidak ditemukan 😕</h2>
+        <p>Link mungkin sudah kedaluwarsa (lebih dari <?= retention ?> hari) atau salah.</p>
+      </div>
+    <? } ?>
+  </div>
+  <script>
+    (function () {
+      var img = document.getElementById('photo'); if (!img) return;
+      var name = <?!= JSON.stringify(found ? name : '') ?>;
+      function toBlob() {
+        var parts = img.src.split(','), mime = parts[0].match(/:(.*?);/)[1], bin = atob(parts[1]), u8 = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        return new Blob([u8], { type: mime });
+      }
+      try {
+        var blob = toBlob(), url = URL.createObjectURL(blob);
+        document.getElementById('dl').href = url;
+        if (navigator.canShare && navigator.canShare({ files: [new File([blob], name, { type: blob.type })] })) {
+          var sb = document.getElementById('share'); sb.style.display = 'block';
+          sb.onclick = function () { navigator.share({ files: [new File([blob], name, { type: blob.type })], title: 'Foto Photobooth' }).catch(function () {}); };
+        }
+      } catch (e) { /* tetap pakai data URL */ }
+    })();
+  </script>
+</body>
+</html>
