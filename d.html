@@ -36,31 +36,39 @@
     [hidden] { display: none !important; }
     .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1d1a24; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; transition: .3s; pointer-events: none; }
     .toast.show { opacity: 1; }
-  </style>
+      .seg { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+    .seg button { padding: 8px 11px; font-size: 12.5px; white-space: nowrap; }
+    @media (max-width: 360px) { .seg button { padding: 7px 8px; font-size: 11.5px; } }
+    .seg button .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 2px solid #ff7a18; border-top-color: transparent; animation: spin .8s linear infinite; margin-left: 5px; vertical-align: middle; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; width: 100%; }
+    .grid figure { margin: 0; position: relative; }
+    .grid img { width: 100%; border-radius: 10px; display: block; }
+    .grid button { position: absolute; right: 6px; bottom: 6px; border: 0; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font: 700 12px Poppins, sans-serif; padding: 6px 10px; cursor: pointer; }
+    .wait { padding: 30px 10px; }
+    .all { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.18); }
+</style>
 </head>
 <body>
   <div class="wrap">
     <img class="logo" src="assets/els-id-logo.png" alt="ELS.ID">
     <h1>Photo<span>booth</span></h1>
 
-    <div class="seg" id="seg" hidden><button id="tabVid" class="on">🔁 Boomerang</button><button id="tabImg">🖼 Foto</button></div>
+    <div class="seg" id="seg" hidden></div>
     <div class="card" id="card">
-      <video id="video" loop muted playsinline autoplay hidden></video>
-      <img id="gif" alt="GIF photobooth kamu" hidden>
       <div id="loading"><div class="spinner"></div><div class="muted">Mengambil fotomu…</div></div>
-      <img id="photo" alt="Foto photobooth kamu" hidden>
+      <div id="view" hidden></div>
       <div id="error" hidden></div>
     </div>
 
     <div id="actions" hidden>
       <button class="btn primary" id="btnSave">⬇ Simpan ke Galeri</button>
-      <button class="btn primary" id="btnSaveVideo" hidden>🎬 Simpan Video</button>
+      <button class="btn all" id="btnAll" hidden>📦 Download Semua</button>
       <button class="btn story" id="btnShare" hidden>📸 Bagikan ke Story / WhatsApp</button>
-      <a class="btn ghost" id="btnDownload" download>Unduh file (JPG)</a>
       <div class="tip">
         <b>Tips:</b><br>
-        📱 <b>iPhone:</b> tekan <i>Simpan ke Galeri</i> → pilih <i>Simpan Gambar</i>. Atau tekan lama foto → <i>Simpan ke Foto</i>.<br>
-        🤖 <b>Android:</b> tekan <i>Simpan ke Galeri</i>, file masuk ke folder Download / Galeri.<br>
+        ✨ <b>Live Foto</b> = gerakanmu sebelum jepret · 🎞️ <b>GIF</b> = gabungan semua fotomu · 📷 <b>Satuan</b> = tiap foto terpisah.<br>
+        📱 <b>iPhone:</b> tekan <i>Simpan ke Galeri</i> → pilih <i>Simpan Gambar/Video</i>.<br>
+        🤖 <b>Android:</b> file masuk ke folder Download / Galeri.<br>
         ✨ Upload ke Story lalu tag <b>@els.id</b> ya!
       </div>
     </div>
@@ -73,81 +81,126 @@
   var SERVER = 'https://script.google.com/macros/s/AKfycbwbgbBFwdQ31LdVahkoiEusdzzKhQQTJVc5Rtv03khJabP7EbyemoeYBSK5sGAEQO5yIg/exec';
   var $ = function (id) { return document.getElementById(id); };
   var id = new URLSearchParams(location.search).get('id') || '';
-  var blob = null, file = null, name = 'ELS-Photobooth.jpg', vfile = null, vblob = null, vname = 'ELS-Boomerang.mp4', kind = 'boomerang';
-  var KIND = { boomerang: ['🔁 Boomerang', '🎬 Simpan Video Boomerang'], live: ['✨ Live Foto', '🎬 Simpan Video Live Foto'], gif: ['🎞️ GIF', '🎞️ Simpan GIF'] };
-  var isGif = function () { return vblob && /gif/.test(vblob.type); };
+  var TABS = [
+    { k: 'photo', label: '🖼 Foto', save: '⬇ Simpan Foto' },
+    { k: 'live', label: '✨ Live', save: '⬇ Simpan Live Foto' },
+    { k: 'gif', label: '🎞️ GIF', save: '⬇ Simpan GIF' },
+    { k: 'boomerang', label: '🔁 Boomerang', save: '⬇ Simpan Boomerang' },
+    { k: 'shots', label: '📷 Satuan', save: '⬇ Simpan Semua Foto Satuan' }
+  ];
+  var items = {}, shots = [], shotArr = [], pending = [], cur = 'photo', pollN = 0, loadingIds = {};
+  var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+
   function toBlob(j) {
     var bin = atob(j.data), u8 = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     return new Blob([u8], { type: j.mime || 'image/jpeg' });
   }
-  function view(which) {
-    var vid = which === 'video';
-    $('video').hidden = !vid || isGif(); $('gif').hidden = !vid || !isGif(); $('photo').hidden = vid;
-    $('tabVid').className = vid ? 'on' : ''; $('tabImg').className = vid ? '' : 'on';
+  function mk(j) {
+    var blob = toBlob(j), file = null;
+    try { file = new File([blob], j.name, { type: blob.type }); } catch (e) { file = null; }
+    return { blob: blob, file: file, name: j.name, url: URL.createObjectURL(blob) };
   }
-  function loadVideo(vid) {
-    fetch(SERVER + '?format=json&id=' + encodeURIComponent(vid), { credentials: 'omit' })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        if (!j.ok) return;
-        vblob = toBlob(j); vname = j.name || vname;
-        try { vfile = new File([vblob], vname, { type: vblob.type }); } catch (e) { vfile = null; }
-        var k = KIND[kind] || KIND.boomerang;
-        $('tabVid').textContent = k[0]; $('btnSaveVideo').textContent = k[1];
-        if (isGif()) $('gif').src = URL.createObjectURL(vblob);
-        else { $('video').src = URL.createObjectURL(vblob); $('video').play().catch(function () {}); }
-        $('seg').hidden = false; $('btnSaveVideo').hidden = false; view('video');
-      }).catch(function () {});
+  function get(fid, meta) {
+    return fetch(SERVER + '?format=json' + (meta ? '&meta=1' : '') + '&id=' + encodeURIComponent(fid), { credentials: 'omit' }).then(function (r) { return r.json(); });
   }
-  $('tabVid').onclick = function () { view('video'); };
-  $('tabImg').onclick = function () { view('photo'); };
-  $('btnSaveVideo').onclick = function () {
-    if (vfile && navigator.canShare && navigator.canShare({ files: [vfile] })) { navigator.share({ files: [vfile], title: 'Photobooth ELS.ID' }).catch(function () {}); return; }
-    var a = document.createElement('a'); a.href = URL.createObjectURL(vblob); a.download = vname; document.body.appendChild(a); a.click(); a.remove();
-    toast(isGif() ? 'GIF diunduh ✓' : 'Video diunduh ✓');
-  };
-
   function toast(m) { var t = $('toast'); t.textContent = m; t.classList.add('show'); setTimeout(function () { t.classList.remove('show'); }, 2500); }
   function fail(msg, retry) {
-    $('loading').hidden = true; $('photo').hidden = true;
+    $('loading').hidden = true; $('view').hidden = true;
     var e = $('error'); e.hidden = false;
     e.innerHTML = '<h3>😕 ' + msg + '</h3>' + (retry ? '<button class="btn primary" id="retry">Coba lagi</button>' : '') +
       '<p class="muted">Kalau tetap gagal, minta bantuan staf ELS ya.</p>';
     var r = $('retry'); if (r) r.onclick = load;
   }
 
+  function has(k) { return k === 'shots' ? shots.length > 0 : !!items[k] || pending.indexOf(k) >= 0 || !!loadingIds[k]; }
+  function renderTabs() {
+    var seg = $('seg'), list = TABS.filter(function (t) { return has(t.k); });
+    seg.hidden = list.length < 2; seg.innerHTML = '';
+    list.forEach(function (t) {
+      var b = document.createElement('button'); b.className = t.k === cur ? 'on' : '';
+      b.innerHTML = t.label + (t.k === 'shots' ? ' (' + shots.length + ')' : '') + (t.k !== 'shots' && t.k !== 'photo' && !items[t.k] ? '<span class="dot"></span>' : '');
+      b.onclick = function () { cur = t.k; render(); };
+      seg.appendChild(b);
+    });
+    var n = allFiles().length; $('btnAll').hidden = n < 2; $('btnAll').textContent = '📦 Download Semua (' + n + ' file)';
+  }
+  function render() {
+    renderTabs();
+    var v = $('view'); v.hidden = false; v.innerHTML = ''; $('loading').hidden = true;
+    var t = TABS.filter(function (x) { return x.k === cur; })[0];
+    $('btnSave').textContent = t.save;
+    $('btnShare').hidden = !(cur === 'photo' && items.photo && items.photo.file && navigator.canShare && navigator.canShare({ files: [items.photo.file] }));
+    if (cur === 'shots') {
+      var g = document.createElement('div'); g.className = 'grid';
+      shots.forEach(function (s, i) {
+        var f = document.createElement('figure');
+        f.innerHTML = '<img alt="Foto ' + (i + 1) + '"><button>⬇ Simpan</button>';
+        f.firstChild.src = s.url; f.lastChild.onclick = function () { save([s]); };
+        g.appendChild(f);
+      });
+      v.appendChild(g); $('btnSave').hidden = false; return;
+    }
+    var it = items[cur];
+    if (!it) { v.innerHTML = '<div class="wait"><div class="spinner"></div><div class="muted">' + t.label + ' sedang disiapkan…<br>Tunggu sebentar ya</div></div>'; $('btnSave').hidden = true; return; }
+    $('btnSave').hidden = false;
+    if (/^video/.test(it.blob.type)) { var vd = document.createElement('video'); vd.loop = vd.muted = vd.autoplay = true; vd.playsInline = true; vd.setAttribute('playsinline', ''); vd.src = it.url; v.appendChild(vd); vd.play().catch(function () {}); }
+    else { var im = document.createElement('img'); im.src = it.url; im.alt = t.label; v.appendChild(im); }
+  }
+  function allFiles() {
+    var a = [];
+    ['photo', 'live', 'gif', 'boomerang'].forEach(function (k) { if (items[k]) a.push(items[k]); });
+    return a.concat(shots);
+  }
+  function save(list) {
+    var files = list.map(function (x) { return x.file; }).filter(Boolean);
+    if (files.length === list.length && navigator.canShare && navigator.canShare({ files: files }) && (isIOS || files.length > 1 || /^video/.test(files[0].type))) {
+      navigator.share({ files: files, title: 'Photobooth ELS.ID' }).catch(function () {}); return;
+    }
+    list.forEach(function (x, i) {
+      setTimeout(function () { var a = document.createElement('a'); a.href = x.url; a.download = x.name; document.body.appendChild(a); a.click(); a.remove(); }, i * 450);
+    });
+    toast(list.length > 1 ? list.length + ' file diunduh ✓' : 'File diunduh ✓');
+  }
+  $('btnSave').onclick = function () { if (cur === 'shots') save(shots); else if (items[cur]) save([items[cur]]); };
+  $('btnAll').onclick = function () { save(allFiles()); };
+  $('btnShare').onclick = function () { navigator.share({ files: [items.photo.file], title: 'Foto Photobooth ELS.ID' }).catch(function () {}); };
+
+  function loadMedia(list) {
+    (list || []).forEach(function (m) {
+      if (items[m.k] || loadingIds[m.k]) return;
+      loadingIds[m.k] = true;
+      get(m.id).then(function (j) { if (j.ok) { items[m.k] = mk(j); if (cur === m.k || cur === 'photo') render(); else renderTabs(); } })
+        .catch(function () {}).then(function () { delete loadingIds[m.k]; });
+    });
+  }
+  function poll() {
+    if (!pending.length || pollN++ > 45) { if (pending.length) { pending = []; renderTabs(); if (!items[cur] && cur !== 'shots') { cur = 'photo'; render(); } } return; }
+    setTimeout(function () {
+      get(id, true).then(function (j) {
+        if (!j.ok) return;
+        pending = j.pending || []; loadMedia(j.media); renderTabs(); poll();
+      }).catch(poll);
+    }, 4000);
+  }
+
   function load() {
     $('error').hidden = true; $('loading').hidden = false;
     if (!/^[\w-]{20,}$/.test(id)) { fail('Link foto tidak valid'); return; }
-    fetch(SERVER + '?format=json&id=' + encodeURIComponent(id), { credentials: 'omit' })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        if (!j.ok) { fail(j.error || 'Foto tidak ditemukan'); return; }
-        name = j.name || name;
-        blob = toBlob(j);
-        kind = j.kind || 'boomerang';
-        if (j.video) loadVideo(j.video);
-        try { file = new File([blob], name, { type: blob.type }); } catch (e) { file = null; }
-        var url = URL.createObjectURL(blob);
-        $('photo').src = url; $('photo').hidden = false; $('loading').hidden = true;
-        $('btnDownload').href = url; $('btnDownload').setAttribute('download', name);
-        $('actions').hidden = false;
-        if (file && navigator.canShare && navigator.canShare({ files: [file] })) $('btnShare').hidden = false;
-        if (j.retentionDays) $('foot').innerHTML = 'Foto tersedia selama ' + j.retentionDays + ' hari, lalu dihapus otomatis.<br>ELS.ID — Pusat Belanja Komputer 🧡';
-      })
-      .catch(function () { fail('Gagal memuat foto. Cek koneksi internet.', true); });
+    get(id).then(function (j) {
+      if (!j.ok) { fail(j.error || 'Foto tidak ditemukan'); return; }
+      items.photo = mk(j);
+      pending = j.pending || [];
+      var media = (j.media || []).slice();
+      if (j.video && !media.some(function (m) { return m.id === j.video; })) media.push({ k: j.kind || 'boomerang', id: j.video }); // QR lama
+      loadMedia(media);
+      (j.shots || []).forEach(function (sid, i) {
+        get(sid).then(function (r) { if (r.ok) { shotArr[i] = mk(r); shots = shotArr.filter(Boolean); renderTabs(); if (cur === 'shots') render(); } }).catch(function () {});
+      });
+      $('actions').hidden = false; render(); poll();
+      if (j.retentionDays) $('foot').innerHTML = 'Foto tersedia selama ' + j.retentionDays + ' hari, lalu dihapus otomatis.<br>ELS.ID — Pusat Belanja Komputer 🧡';
+    }).catch(function () { fail('Gagal memuat foto. Cek koneksi internet.', true); });
   }
-
-  function share() {
-    return navigator.share({ files: [file], title: 'Foto Photobooth ELS.ID' }).catch(function () {});
-  }
-  $('btnSave').onclick = function () {
-    // HP yang mendukung share file → muncul menu "Simpan Gambar"; selain itu unduh biasa
-    if (file && navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad|iPod/i.test(navigator.userAgent)) { share(); return; }
-    $('btnDownload').click(); toast('Foto diunduh ✓');
-  };
-  $('btnShare').onclick = share;
   load();
 })();
 </script>

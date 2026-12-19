@@ -181,7 +181,7 @@ function handleAuth_(body) {
   if (act === 'stats') { // jumlah foto per cabang selama masa simpan
     var it = folder_().getFiles(), per = {}, total = 0;
     while (it.hasNext()) {
-      var f = it.next(); if (/boomerang/.test(f.getName())) continue;
+      var f = it.next(); if (/-(boomerang|live|gif|foto\d+)\.\w+$/.test(f.getName())) continue; // hanya foto utama
       var br = ''; try { br = JSON.parse(f.getDescription() || '{}').branch || ''; } catch (e) { br = ''; }
       br = br || 'Tanpa cabang'; per[br] = (per[br] || 0) + 1; total++;
     }
@@ -198,11 +198,12 @@ function doPost(e) {
     var keyOk = !!key && body.key === key;
 
     if (body.action === 'ping') return json_({ ok: true, trusted: keyOk, folder: folder_().getName(), retentionDays: retentionDays_() });
-    if (body.action !== 'upload') return json_(handleAuth_(body));
+    if (body.action !== 'upload' && body.action !== 'attach') return json_(handleAuth_(body));
 
     // Wajib login (atau kunci kiosk lama)
     var who = auth_(body.token);
     if (!who && !keyOk) return json_({ ok: false, auth: false, error: 'Silakan login dulu untuk membuat QR.' });
+    if (body.action === 'attach') return json_(attach_(body, who, keyOk));
 
     var b64 = String(body.image || '').replace(/^data:image\/[a-z]+;base64,/i, '');
     if (!b64) return json_({ ok: false, error: 'Gambar kosong' });
@@ -221,12 +222,47 @@ function doPost(e) {
     var file = folder_().createFile(Utilities.newBlob(bytes, isJpg ? 'image/jpeg' : 'image/png', name));
     var kind = /^(boomerang|live|gif)$/.test(String(body.kind || '')) ? String(body.kind) : 'boomerang';
     var videoId = saveVideo_(body.video, name, kind);
-    file.setDescription(JSON.stringify({ layout: body.layout || '', theme: body.theme || '', video: videoId, kind: videoId ? kind : '', branch: branch, user: who ? who.username : 'kiosk' }));
+    // foto satuan tiap jepretan (maks. 8, JPEG)
+    var shots = [];
+    (Array.isArray(body.shots) ? body.shots.slice(0, 8) : []).forEach(function (d, i) {
+      var sb = String(d || '').replace(/^data:image\/jpeg;base64,/i, '');
+      if (!sb || sb.length > MAX_BASE64) return;
+      var by = Utilities.base64Decode(sb);
+      if (((by[0] + 256) % 256) !== 0xFF || ((by[1] + 256) % 256) !== 0xD8) return;
+      shots.push(folder_().createFile(Utilities.newBlob(by, 'image/jpeg', name.replace(/\.(jpg|png)$/i, '') + '-foto' + (i + 1) + '.jpg')).getId());
+    });
+    // hasil gerak yang menyusul (Live, GIF, Boomerang) → halaman download menunggu
+    var pending = (Array.isArray(body.pending) ? body.pending : []).filter(function (k) { return /^(boomerang|live|gif)$/.test(String(k)); }).slice(0, 3);
+    var media = videoId ? [{ k: kind, id: videoId }] : [];
+    file.setDescription(JSON.stringify({ layout: body.layout || '', theme: body.theme || '', video: videoId, kind: videoId ? kind : '', media: media, shots: shots, pending: pending, branch: branch, user: who ? who.username : 'kiosk' }));
 
     return json_({ ok: true, id: file.getId(), name: name, video: !!videoId, retentionDays: retentionDays_() });
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   }
+}
+
+/* Tambahkan Live Foto / GIF / Boomerang ke foto yang sudah punya QR */
+function attach_(body, who, keyOk) {
+  var kind = String(body.kind || '');
+  if (!/^(boomerang|live|gif)$/.test(kind)) return { ok: false, error: 'Jenis tidak dikenal' };
+  var f = photoFile_(String(body.id || ''));
+  if (!f) return { ok: false, error: 'Foto tidak ditemukan' };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var meta = {}; try { meta = JSON.parse(f.getDescription() || '{}'); } catch (x) { meta = {}; }
+    var owner = meta.user || 'kiosk';
+    if (!keyOk && !(who && (who.role === 'super' || who.username === owner))) return { ok: false, error: 'Bukan foto milik akun ini' };
+    meta.media = meta.media || [];
+    if (meta.media.some(function (m) { return m.k === kind; })) return { ok: true, dup: true };
+    var id = saveVideo_(body.data, f.getName(), kind);
+    if (!id) return { ok: false, error: 'File tidak valid' };
+    meta.media.push({ k: kind, id: id });
+    if (kind === 'boomerang' && !meta.video) { meta.video = id; meta.kind = 'boomerang'; }
+    meta.pending = (meta.pending || []).filter(function (k) { return k !== kind; });
+    f.setDescription(JSON.stringify(meta));
+    return { ok: true, id: id };
+  } finally { lock.releaseLock(); }
 }
 
 /* Klip gerak (opsional): Boomerang / Live Foto (MP4 atau WebM) atau GIF animasi, disimpan di folder yang sama */
@@ -269,10 +305,13 @@ function doGet(e) {
     try {
       var f = photoFile_(id);
       if (!f) return json_({ ok: false, error: 'Foto tidak ditemukan atau sudah kedaluwarsa' });
-      var b = f.getBlob(), video = '', kind = '';
-      try { var meta = JSON.parse(f.getDescription() || '{}'); video = meta.video || ''; kind = meta.kind || (video ? 'boomerang' : ''); } catch (x) { video = ''; }
-      return json_({ ok: true, name: f.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()),
-        video: video, kind: kind, retentionDays: retentionDays_(), created: f.getDateCreated().getTime() });
+      var b = f.getBlob(), video = '', kind = '', meta = {};
+      try { meta = JSON.parse(f.getDescription() || '{}'); video = meta.video || ''; kind = meta.kind || (video ? 'boomerang' : ''); } catch (x) { video = ''; }
+      var age = Date.now() - f.getDateCreated().getTime();
+      var res = { ok: true, name: f.getName(), mime: b.getContentType(), video: video, kind: kind, media: meta.media || [], shots: meta.shots || [],
+        pending: age < 10 * 60000 ? (meta.pending || []) : [], retentionDays: retentionDays_(), created: f.getDateCreated().getTime() };
+      if (e.parameter.meta !== '1') res.data = Utilities.base64Encode(b.getBytes()); // meta=1: hanya daftar (untuk cek Live/GIF yang menyusul)
+      return json_(res);
     } catch (err) { return json_({ ok: false, error: 'Foto tidak ditemukan' }); }
   }
   if (!id) {

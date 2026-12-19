@@ -18,6 +18,7 @@
     resolution: 'max',     // 'max' = resolusi tertinggi yang didukung kamera
     quality: '2k',         // kualitas ekspor bawaan: hd | fhd | 2k | 4k
     askQuality: true,      // tampilkan pilihan kualitas setiap ekspor
+    live: true,            // rekam Live Foto selama hitung mundur
     mode: 'photo',         // 'photo' | 'boomerang'
     countdown: 3,
     resetSeconds: 90,

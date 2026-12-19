@@ -38,7 +38,7 @@
   function loadWorker() {
     return new Promise((resolve, reject) => {
       let w;
-      try { w = new Worker(new URL('js/face-worker.js?v=20261226a', location.href)); } catch (e) { reject(e); return; }
+      try { w = new Worker(new URL('js/face-worker.js?v=20261227a', location.href)); } catch (e) { reject(e); return; }
       const fail = e => { try { w.terminate(); } catch (x) { /* */ } reject(e); };
       const to = setTimeout(() => fail(new Error('worker timeout')), 45000);
       w.onerror = e => { clearTimeout(to); fail(new Error(e.message || 'worker error')); };

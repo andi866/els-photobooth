@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,800;1,600&family=Caveat:wght@600;700&family=Space+Grotesk:wght@500;700&family=Bebas+Neue&family=Orbitron:wght@600;800&family=Fredoka:wght@600;700&family=Pacifico&family=Great+Vibes&family=Dancing+Script:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;1,500;1,600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="css/style.css?v=20261226a">
+  <link rel="stylesheet" href="css/style.css?v=20261227a">
 </head>
 <body>
 <div id="app">
@@ -91,6 +91,7 @@
         <canvas id="previewCanvas"></canvas>
         <div class="shot-counter" id="shotCounter"></div>
         <div class="rec-badge" id="recBadge" hidden><i></i>REC</div>
+        <div class="live-badge" id="liveBadge" hidden><svg viewBox="0 0 24 24" width="15" height="15"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><circle cx="12" cy="12" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="1.6 2.4"/></svg>LIVE</div>
         <div class="countdown" id="countdown"></div>
         <div class="flash" id="flash"></div>
         <div class="demo-note" id="demoNote" hidden>Mode demo — kamera tidak terdeteksi</div>
@@ -118,8 +119,6 @@
       <div class="mode-switch" id="modeSwitch">
         <button data-mode="photo" class="active">FOTO</button>
         <button data-mode="boomerang">BOOMERANG</button>
-        <button data-mode="live">LIVE</button>
-        <button data-mode="gif">GIF</button>
       </div>
       <div class="cam-controls">
         <div class="thumbs" id="shotThumbs"></div>
@@ -310,6 +309,7 @@
             <option value="4k">4K (2160 px) — paling tajam</option>
           </select></label>
           <label class="check"><input type="checkbox" id="sAskQuality"> Tanyakan kualitas setiap ekspor (ala CapCut)</label>
+          <label class="check"><input type="checkbox" id="sLive"> Rekam Live Foto saat hitung mundur (Live, GIF &amp; foto satuan ada di link QR)</label>
           <label>Hitung mundur (detik)<input class="input" type="number" min="1" max="10" id="sCountdown"></label>
           <label>Reset otomatis halaman QR (detik)<input class="input" type="number" min="20" max="600" id="sReset"></label>
           <label class="check"><input type="checkbox" id="sMirror"> Cerminkan foto (seperti kaca)</label>
@@ -342,26 +342,26 @@
 <video id="video" playsinline muted autoplay></video>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" async></script>
-<script src="js/config.js?v=20261226a" defer></script>
-<script src="js/logo-data.js?v=20261226a" defer></script>
-<script src="js/backgrounds.js?v=20261226a" defer></script>
-<script src="js/backgrounds-extra.js?v=20261226a" defer></script>
-<script src="js/backgrounds-more.js?v=20261226a" defer></script>
-<script src="js/filters.js?v=20261226a" defer></script>
-<script src="js/themes.js?v=20261226a" defer></script>
-<script src="js/themes-extra.js?v=20261226a" defer></script>
-<script src="js/themes-more.js?v=20261226a" defer></script>
-<script src="js/themes-special.js?v=20261226a" defer></script>
-<script src="js/themes-titles.js?v=20261226a" defer></script>
-<script src="js/themes-els.js?v=20261226a" defer></script>
-<script src="js/stickers.js?v=20261226a" defer></script>
-<script src="js/effects.js?v=20261226a" defer></script>
-<script src="js/effects-more.js?v=20261226a" defer></script>
-<script src="js/camera.js?v=20261226a" defer></script>
-<script src="js/face-items.js?v=20261226a" defer></script>
-<script src="js/gif.js?v=20261226a" defer></script>
-<script src="js/makeup.js?v=20261226a" defer></script>
-<script src="js/facefx.js?v=20261226a" defer></script>
-<script src="js/app.js?v=20261226a" defer></script>
+<script src="js/config.js?v=20261227a" defer></script>
+<script src="js/logo-data.js?v=20261227a" defer></script>
+<script src="js/backgrounds.js?v=20261227a" defer></script>
+<script src="js/backgrounds-extra.js?v=20261227a" defer></script>
+<script src="js/backgrounds-more.js?v=20261227a" defer></script>
+<script src="js/filters.js?v=20261227a" defer></script>
+<script src="js/themes.js?v=20261227a" defer></script>
+<script src="js/themes-extra.js?v=20261227a" defer></script>
+<script src="js/themes-more.js?v=20261227a" defer></script>
+<script src="js/themes-special.js?v=20261227a" defer></script>
+<script src="js/themes-titles.js?v=20261227a" defer></script>
+<script src="js/themes-els.js?v=20261227a" defer></script>
+<script src="js/stickers.js?v=20261227a" defer></script>
+<script src="js/effects.js?v=20261227a" defer></script>
+<script src="js/effects-more.js?v=20261227a" defer></script>
+<script src="js/camera.js?v=20261227a" defer></script>
+<script src="js/face-items.js?v=20261227a" defer></script>
+<script src="js/gif.js?v=20261227a" defer></script>
+<script src="js/makeup.js?v=20261227a" defer></script>
+<script src="js/facefx.js?v=20261227a" defer></script>
+<script src="js/app.js?v=20261227a" defer></script>
 </body>
 </html>
