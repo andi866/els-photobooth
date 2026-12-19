@@ -27,6 +27,14 @@ Buka **https://andi866.github.io/els-photobooth/** lalu:
 
 ## Fitur
 
+- **Filter wajah live ala TikTok (v9)** — tombol **😎 Wajah** di layar kamera. Wajah dilacak di browser (MediaPipe Face Landmarker,
+  hingga 4 wajah sekaligus), aksesori ikut bergerak, miring & berskala sesuai wajah: 👑 Kepala (Love Melayang, Bintang Pusing, Mahkota,
+  Halo Malaikat, Mahkota Bunga, Topi Santa), 😎 Wajah (Kacamata Hitam / Love / Bulat, Kumis, Pipi Merona), 🐱 Hewan (Kucing, Kelinci,
+  Anjing — lidah/gigi keluar saat mulut dibuka), 💇 Rambut (Wig Poni Bob, Wig Pink, Wig Pirang, Wig Pelangi). Item di slot yang sama
+  saling menggantikan (mis. kacamata + mahkota bisa digabung). **💄 Cantik**: Cerah, Halus, Tirus, Mata besar (0–100) + preset
+  Asli/Natural/Glowing/Maksimal, diproses WebGL (jalan di iPhone, tanpa `ctx.filter`); pengaturan kecantikan tersimpan di perangkat,
+  aksesori direset tiap kembali ke layar awal. Efek ikut ke foto, Boomerang, cetak & QR; aksesori ditempel di atas latar virtual.
+  Semua gambar aksesori digambar sendiri di kode (`js/face-items.js`).
 - **Tampilan v6 gelap modern**: layar awal dengan pita frame berjalan (loop), tombol MULAI bulat, menu di bawah (bottom bar & tab bar ala aplikasi kamera)
 - **Mode Foto & Boomerang**: Boomerang merekam ±1 detik gerakan per foto lalu jadi **video loop maju-mundur (MP4/WebM)** lengkap dengan frame, latar, efek & stiker; video ikut tersimpan di QR
 - **Stiker** (lucu, teks kekinian, gaya, gadget, spesial) — geser, cubit 2 jari / tarik ⤢ untuk ukuran & putar, ✕ hapus
@@ -80,6 +88,8 @@ js/themes-els.js      frame brand ELS.ID (ELS.ID Oranye, Promo ELS.ID)
 js/stickers.js        stiker (digambar di kode)
 js/effects.js         efek foto
 js/camera.js          kamera + segmentasi orang/latar
+js/facefx.js          filter wajah live: pelacakan wajah, kecantikan WebGL, jepret dengan efek
+js/face-items.js      aksesori wajah (digambar di kode) + thumbnail
 manifest.webmanifest, sw.js  aplikasi terpasang (PWA) + cache offline
 js/app.js             alur layar, QR, upload, cetak, admin
 apps-script/          server Google Apps Script (upload ke Drive + halaman download)

@@ -346,5 +346,5 @@
   }
 
   cam.mirrored = mirrored;
-  Object.assign(window.PB, { cam, seg, camera: { start, stop, flip, listCameras, loadSegmenter, renderPreview, capture, maskFor, composite } });
+  Object.assign(window.PB, { cam, seg, camera: { start, stop, flip, listCameras, loadSegmenter, renderPreview, capture, cropFor, maskFor, composite } });
 })();

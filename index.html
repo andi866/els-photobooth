@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,800;1,600&family=Caveat:wght@600;700&family=Space+Grotesk:wght@500;700&family=Bebas+Neue&family=Orbitron:wght@600;800&family=Fredoka:wght@600;700&family=Pacifico&family=Great+Vibes&family=Dancing+Script:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;1,500;1,600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="css/style.css?v=20261223a">
+  <link rel="stylesheet" href="css/style.css?v=20261224a">
 </head>
 <body>
 <div id="app">
@@ -57,7 +57,7 @@
       <h1 class="home-title">Photo<span>booth</span></h1>
       <p class="home-sub" id="homeSub">Pose bareng bestie sambil nunggu. Pilih frame, foto atau boomerang, tambah stiker, lalu <b>scan QR</b> — gratis!</p>
       <button class="start-orb" id="btnStart" aria-label="Mulai foto"><span class="orb-ring"></span><span class="orb-core">MULAI</span></button>
-      <div class="home-chips"><span>📸 Foto</span><span>🔁 Boomerang</span><span>🎀 Stiker</span><span>🖼 Frame kekinian</span><span id="homeStep3">📲 Scan QR</span></div>
+      <div class="home-chips"><span>📸 Foto</span><span>🔁 Boomerang</span><span>🎀 Stiker</span><span>🖼 Frame kekinian</span><span>😎 Filter wajah</span><span id="homeStep3">📲 Scan QR</span></div>
     </div>
     <div class="mq rev" aria-hidden="true"><div class="mq-track" id="mqRow2"></div></div>
   </section>
@@ -94,9 +94,21 @@
         <div class="countdown" id="countdown"></div>
         <div class="flash" id="flash"></div>
         <div class="demo-note" id="demoNote" hidden>Mode demo — kamera tidak terdeteksi</div>
+        <div class="face-note" id="faceNote" hidden></div>
       </div>
     </div>
     <div class="cam-dock">
+      <div class="face-panel" id="facePanel" hidden>
+        <div class="cat-row" id="faceCats"></div>
+        <div class="face-row" id="faceItems"></div>
+        <div class="beauty-box" id="beautyBox" hidden>
+          <div class="beauty-presets" id="beautyPresets"></div>
+          <label class="strength"><span>✨ Cerah</span><input type="range" data-bk="white" min="0" max="100" step="5" value="0"><b>0</b></label>
+          <label class="strength"><span>💧 Halus</span><input type="range" data-bk="smooth" min="0" max="100" step="5" value="0"><b>0</b></label>
+          <label class="strength"><span>💎 Tirus</span><input type="range" data-bk="slim" min="0" max="100" step="5" value="0"><b>0</b></label>
+          <label class="strength"><span>👀 Mata</span><input type="range" data-bk="eyes" min="0" max="100" step="5" value="0"><b>0</b></label>
+        </div>
+      </div>
       <div class="mode-switch" id="modeSwitch">
         <button data-mode="photo" class="active">FOTO</button>
         <button data-mode="boomerang">BOOMERANG</button>
@@ -105,6 +117,7 @@
         <div class="thumbs" id="shotThumbs"></div>
         <button class="shutter" id="btnShoot" aria-label="Ambil foto"><span></span></button>
         <div class="cam-right">
+          <button class="flip-btn face-btn" id="btnFace" title="Filter wajah & kecantikan" aria-label="Filter wajah"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="13" r="7.5"/><path d="M8.2 12h.01M13.8 12h.01"/><path d="M8.3 15.4c1.5 1.3 3.9 1.3 5.4 0"/><path d="M19 2.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg><small>Wajah</small><i class="dot"></i></button>
           <button class="flip-btn" id="btnFlip" title="Ganti kamera" aria-label="Ganti kamera depan / belakang" hidden><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 12.5a3 3 0 0 1 5-1.5l.5.5"/><path d="M15 9.5v2h-2"/><path d="M14.5 15a3 3 0 0 1-5 1.5l-.5-.5"/><path d="M9 18.5v-2h2"/></svg><small id="flipLabel">Belakang</small></button>
         </div>
       </div>
@@ -309,22 +322,24 @@
 <video id="video" playsinline muted autoplay></video>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" async></script>
-<script src="js/config.js?v=20261223a" defer></script>
-<script src="js/logo-data.js?v=20261223a" defer></script>
-<script src="js/backgrounds.js?v=20261223a" defer></script>
-<script src="js/backgrounds-extra.js?v=20261223a" defer></script>
-<script src="js/backgrounds-more.js?v=20261223a" defer></script>
-<script src="js/filters.js?v=20261223a" defer></script>
-<script src="js/themes.js?v=20261223a" defer></script>
-<script src="js/themes-extra.js?v=20261223a" defer></script>
-<script src="js/themes-more.js?v=20261223a" defer></script>
-<script src="js/themes-special.js?v=20261223a" defer></script>
-<script src="js/themes-titles.js?v=20261223a" defer></script>
-<script src="js/themes-els.js?v=20261223a" defer></script>
-<script src="js/stickers.js?v=20261223a" defer></script>
-<script src="js/effects.js?v=20261223a" defer></script>
-<script src="js/effects-more.js?v=20261223a" defer></script>
-<script src="js/camera.js?v=20261223a" defer></script>
-<script src="js/app.js?v=20261223a" defer></script>
+<script src="js/config.js?v=20261224a" defer></script>
+<script src="js/logo-data.js?v=20261224a" defer></script>
+<script src="js/backgrounds.js?v=20261224a" defer></script>
+<script src="js/backgrounds-extra.js?v=20261224a" defer></script>
+<script src="js/backgrounds-more.js?v=20261224a" defer></script>
+<script src="js/filters.js?v=20261224a" defer></script>
+<script src="js/themes.js?v=20261224a" defer></script>
+<script src="js/themes-extra.js?v=20261224a" defer></script>
+<script src="js/themes-more.js?v=20261224a" defer></script>
+<script src="js/themes-special.js?v=20261224a" defer></script>
+<script src="js/themes-titles.js?v=20261224a" defer></script>
+<script src="js/themes-els.js?v=20261224a" defer></script>
+<script src="js/stickers.js?v=20261224a" defer></script>
+<script src="js/effects.js?v=20261224a" defer></script>
+<script src="js/effects-more.js?v=20261224a" defer></script>
+<script src="js/camera.js?v=20261224a" defer></script>
+<script src="js/face-items.js?v=20261224a" defer></script>
+<script src="js/facefx.js?v=20261224a" defer></script>
+<script src="js/app.js?v=20261224a" defer></script>
 </body>
 </html>

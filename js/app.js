@@ -62,9 +62,11 @@
     document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-' + name));
     state.screen = name;
     if (name === 'camera') startPreview(); else stopPreview();
+    if (PB.faceFx) { if (name === 'camera') PB.faceFx.start(); else PB.faceFx.stop(); }
     if (name === 'review') startBoomMini(); else stopBoomMini();
     if (name === 'home') {
       clearResultTimer(); state.shots = []; state.clips = []; state.stickers = [];
+      if (PB.faceFx) { PB.faceFx.clearItems(); $('facePanel').hidden = true; } // pelanggan berikutnya mulai tanpa aksesori (kecantikan tetap)
       const v = $('resultVideo'); v.pause(); v.removeAttribute('src');
       const sp = seasonal(); if (sp && state.theme !== sp.id) { state.theme = sp.id; buildTemplateGrid(); } // pelanggan berikutnya langsung melihat tema hari spesial
     }
@@ -227,6 +229,11 @@
   /* ---------- KAMERA ---------- */
   const pv = $('previewCanvas'), pvCtx = pv.getContext('2d');
   let pvRaf = null;
+  // jepret lewat filter wajah (kecantikan + aksesori) bila tersedia
+  const grab = (aspect, maxW) => PB.faceFx ? PB.faceFx.capture(aspect, maxW) : PB.camera.capture(aspect, maxW);
+  // tempel aksesori wajah (disimpan terpisah di foto._fx) ke atas hasil olahan
+  const withFx = (c, src) => PB.faceFx ? PB.faceFx.withOverlay(c, src) : c;
+  if (PB.faceFx) PB.faceFx.attach({ box: $('previewBox'), aspect: () => layout().aspect, size: () => [pv.width, pv.height], note: $('faceNote'), before: $('shotCounter') });
 
   function sizePreview() {
     const L = layout(), box = $('previewBox'), stage = $('camStage'), cs = getComputedStyle(stage);
@@ -311,7 +318,7 @@
 
   function renderThumbs() {
     const t = $('shotThumbs'); t.innerHTML = '';
-    (state.raw || []).forEach(s => t.appendChild(smallCopy(s, 100)));
+    (state.raw || []).forEach(s => t.appendChild(smallCopy(withFx(s), 100)));
   }
 
   async function countdown(n) {
@@ -331,7 +338,7 @@
     const frames = [], gap = 1000 / BOOM_FPS;
     for (let k = 0; k < BOOM_N; k++) {
       const t0 = performance.now();
-      frames.push(PB.camera.capture(aspect, 720));
+      frames.push(grab(aspect, 720));
       await sleep(Math.max(0, gap - (performance.now() - t0)));
     }
     return frames;
@@ -339,7 +346,8 @@
 
   function lockCam(on) {
     state.shooting = on;
-    ['btnShoot', 'btnCamBack', 'btnFlip', 'btnTimer'].forEach(id => { $(id).disabled = on; });
+    ['btnShoot', 'btnCamBack', 'btnFlip', 'btnTimer', 'btnFace'].forEach(id => { $(id).disabled = on; });
+    if (on) $('facePanel').hidden = true;
     document.querySelectorAll('#modeSwitch button').forEach(b => { b.disabled = on; });
   }
 
@@ -352,7 +360,7 @@
       for (let i = 0; i < L.shots; i++) {
         $('shotCounter').textContent = L.shots > 1 ? `${boom ? 'Boomerang' : 'Foto'} ${i + 1} dari ${L.shots}` : '';
         await countdown(Math.max(1, +S.countdown || 3));
-        const still = PB.camera.capture(L.aspect); // foto tajam resolusi penuh
+        const still = grab(L.aspect); // foto tajam resolusi penuh (+ filter wajah)
         if (boom) {
           $('recBadge').hidden = false; beep(520, .1, 'triangle');
           state.clips.push(await recordClip(L.aspect));
@@ -365,7 +373,7 @@
       $('shotCounter').textContent = '';
       await sleep(350);
       state.bg = 'none'; state.filter = 'normal'; state.filterK = 1; state.effect = 'none'; state.stickers = [];
-      state.comp = state.raw.slice(); state.shots = state.raw.slice();
+      state.comp = state.raw.map(p => withFx(p)); state.shots = state.comp.slice();
       openEditor();
       // siapkan masker orang di belakang layar (bergantian, setelah editor tampil) agar ganti latar terasa cepat
       const raws = state.raw;
@@ -373,6 +381,60 @@
     } finally { lockCam(false); }
   });
   $('btnCamBack').addEventListener('click', () => show('template'));
+
+  /* ---------- FILTER WAJAH (aksesori live + kecantikan) ---------- */
+  let faceCat = 'all';
+  const BEAUTY_PRESETS = [['Asli', 0, 0, 0, 0], ['Natural', .35, .45, .25, .1], ['Glowing', .6, .65, .4, .2], ['Maksimal', .85, .85, .7, .4]];
+  function faceItem(label, active, onClick) {
+    const b = document.createElement('button'); b.className = 'face-item' + (active ? ' active' : '');
+    const sp = document.createElement('span'); sp.textContent = label; b.appendChild(sp);
+    b.onclick = onClick; return b;
+  }
+  function buildFacePanel() {
+    if (!PB.faceFx) return;
+    const fx = PB.faceFx.state, row = $('faceItems'), beauty = faceCat === 'cantik';
+    buildCats($('faceCats'), PB.FACE_CATS, faceCat, id => { faceCat = id; buildFacePanel(); });
+    row.innerHTML = ''; row.hidden = beauty; $('beautyBox').hidden = !beauty;
+    if (beauty) { syncBeauty(); return; }
+    const none = faceItem('Tanpa', !fx.active.length, () => PB.faceFx.clearItems());
+    none.dataset.id = ''; none.insertBefore(Object.assign(document.createElement('i'), { className: 'face-none', textContent: '🚫' }), none.firstChild);
+    row.appendChild(none);
+    PB.FACE_ITEMS.filter(it => faceCat === 'all' || it.cat === faceCat).forEach(it => {
+      const b = faceItem(it.name, fx.active.includes(it.id), () => PB.faceFx.toggle(it.id));
+      b.dataset.id = it.id; b.insertBefore(cloneCanvas(PB.faceArt.thumb(it.id, 128)), b.firstChild); row.appendChild(b);
+    });
+  }
+  function syncBeauty() {
+    const b = PB.faceFx.state.beauty;
+    document.querySelectorAll('#beautyBox input[data-bk]').forEach(r => { r.value = Math.round(b[r.dataset.bk] * 100); r.nextElementSibling.textContent = r.value; });
+    const box = $('beautyPresets'); box.innerHTML = '';
+    BEAUTY_PRESETS.forEach(([name, w, sm, sl, ey]) => {
+      const on = Math.abs(b.white - w) < .01 && Math.abs(b.smooth - sm) < .01 && Math.abs(b.slim - sl) < .01 && Math.abs(b.eyes - ey) < .01;
+      const btn = document.createElement('button'); btn.className = 'cat' + (on ? ' active' : ''); btn.textContent = name;
+      btn.onclick = () => { PB.faceFx.setBeauty('white', w); PB.faceFx.setBeauty('smooth', sm); PB.faceFx.setBeauty('slim', sl); PB.faceFx.setBeauty('eyes', ey); syncBeauty(); };
+      box.appendChild(btn);
+    });
+  }
+  document.querySelectorAll('#beautyBox input[data-bk]').forEach(r => r.addEventListener('input', () => {
+    r.nextElementSibling.textContent = r.value; PB.faceFx.setBeauty(r.dataset.bk, r.value / 100);
+    $('beautyPresets').querySelectorAll('.cat').forEach(c => c.classList.remove('active'));
+  }));
+  function markFace() {
+    if (!PB.faceFx) return;
+    const fx = PB.faceFx.state;
+    $('faceItems').querySelectorAll('.face-item').forEach(b => b.classList.toggle('active', b.dataset.id ? fx.active.includes(b.dataset.id) : !fx.active.length));
+    $('btnFace').classList.toggle('on', PB.faceFx.anyOn());
+  }
+  if (PB.faceFx) {
+    PB.faceFx.on(markFace);
+    $('btnFace').addEventListener('click', () => {
+      const p = $('facePanel'); p.hidden = !p.hidden;
+      if (!p.hidden) { buildFacePanel(); PB.faceFx.load(); }
+    });
+    markFace();
+  } else $('btnFace').hidden = true;
+  // panel filter wajah dibuka/ditutup → ukuran pratinjau menyesuaikan
+  if (window.ResizeObserver) new ResizeObserver(() => { if (state.screen === 'camera') sizePreview(); }).observe($('camStage'));
 
   /* ---------- EDITOR ---------- */
   let editTab = 'bg';
@@ -490,16 +552,16 @@
   let refreshToken = 0;
   async function refresh() {
     const tk = ++refreshToken, bg = bgObj();
-    if (bg.id === 'none') state.comp = state.raw.slice();
+    if (bg.id === 'none') state.comp = state.raw.map(p => withFx(p));
     else {
       busy(true, 'Mengganti latar…');
       try {
         const masks = await Promise.all(state.raw.map(p => PB.camera.maskFor(p)));
         if (tk !== refreshToken) return;
-        state.comp = state.raw.map((p, i) => PB.camera.composite(p, masks[i], bg));
+        state.comp = state.raw.map((p, i) => withFx(PB.camera.composite(p, masks[i], bg), p));
       } catch (e) {
         toast(e.message || 'Latar gagal diterapkan');
-        state.bg = 'none'; state.comp = state.raw.slice();
+        state.bg = 'none'; state.comp = state.raw.map(p => withFx(p));
       } finally { if (tk === refreshToken) busy(false); }
     }
     if (tk !== refreshToken) return;
@@ -624,7 +686,7 @@
     const clip = state.clips[0]; if (!clip) return;
     const c = $('boomMini'), h = 92; c.height = h; c.width = Math.round(h * clip[0].width / clip[0].height);
     const x = c.getContext('2d'), n = clip.length, seq = pingpong(n), t0 = performance.now();
-    const loop = t => { x.drawImage(clip[seq[Math.floor((t - t0) / 66) % seq.length]], 0, 0, c.width, c.height); boomRaf = requestAnimationFrame(loop); };
+    const loop = t => { const f = clip[seq[Math.floor((t - t0) / 66) % seq.length]]; x.drawImage(f, 0, 0, c.width, c.height); if (f._fx) x.drawImage(f._fx, 0, 0, c.width, c.height); boomRaf = requestAnimationFrame(loop); };
     boomRaf = requestAnimationFrame(loop);
   }
   function stopBoomMini() { if (boomRaf) cancelAnimationFrame(boomRaf); boomRaf = null; }
@@ -700,8 +762,9 @@
     for (let i = 0; i < state.clips.length; i++) {
       proc[i] = [];
       for (let k = 0; k < n; k++) {
-        let c = state.clips[i][k];
+        const src = state.clips[i][k]; let c = src;
         if (bg.id !== 'none') { try { c = PB.camera.composite(c, await PB.camera.maskFor(c), bg); } catch (e) { /* pakai asli */ } }
+        c = withFx(c, src);
         try { c = fx.apply(c, i); } catch (e) { /* abaikan */ }
         proc[i][k] = c; await step();
       }
