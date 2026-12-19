@@ -308,19 +308,18 @@
     // Bentuk orang resolusi penuh (sedikit dihaluskan saat diperbesar)
     const shape = canvasOf(w, h), sx = shape.getContext('2d');
     sx.imageSmoothingQuality = 'high';
-    sx.filter = `blur(${Math.max(.6, w / 1400).toFixed(2)}px)`;
-    sx.drawImage(mask, 0, 0, w, h); sx.filter = 'none';
+    PB.blurDraw(sx, mask, Math.max(.6, w / 1400), 0, 0, w, h);
 
     // Latar
     const back = canvasOf(w, h), bx = back.getContext('2d');
     if (bg.id === 'blur') {
       // latar asli diburamkan; area orang diisi warna sekitarnya agar tidak ada bayangan ganda
       bx.drawImage(photo, 0, 0);
-      bx.globalCompositeOperation = 'destination-out'; bx.filter = `blur(${Math.round(w / 90)}px)`; bx.drawImage(shape, 0, 0); bx.filter = 'none';
-      bx.globalCompositeOperation = 'destination-over'; bx.filter = `blur(${Math.round(w / 25)}px)`; bx.drawImage(photo, 0, 0); bx.filter = 'none';
+      bx.globalCompositeOperation = 'destination-out'; PB.blurDraw(bx, shape, Math.round(w / 90));
+      bx.globalCompositeOperation = 'destination-over'; PB.blurDraw(bx, photo, Math.round(w / 25));
       bx.globalCompositeOperation = 'source-over';
       const b2 = canvasOf(w, h), b2x = b2.getContext('2d');
-      b2x.filter = `blur(${Math.round(w / 60)}px)`; b2x.drawImage(back, -w * .03, -h * .03, w * 1.06, h * 1.06); b2x.filter = 'none';
+      PB.blurDraw(b2x, back, Math.round(w / 60), -w * .03, -h * .03, w * 1.06, h * 1.06);
       bx.clearRect(0, 0, w, h); bx.drawImage(b2, 0, 0);
     } else bx.drawImage(PB.getBackgroundCanvas(bg, w, h), 0, 0, w, h);
 
@@ -332,16 +331,15 @@
     // Light wrap: cahaya latar sedikit "membungkus" tepi orang → menyatu, sisa warna latar lama tertutup
     const wrap = canvasOf(w, h), wx = wrap.getContext('2d');
     wx.drawImage(shape, 0, 0);
-    wx.globalCompositeOperation = 'destination-out'; wx.filter = `blur(${Math.max(2, w / 160).toFixed(1)}px)`; wx.drawImage(shape, 0, 0); wx.filter = 'none';
-    wx.globalCompositeOperation = 'source-in'; wx.filter = `blur(${Math.max(3, w / 90).toFixed(1)}px)`; wx.drawImage(back, 0, 0); wx.filter = 'none';
+    wx.globalCompositeOperation = 'destination-out'; PB.blurDraw(wx, shape, Math.max(2, w / 160));
+    wx.globalCompositeOperation = 'source-in'; PB.blurDraw(wx, back, Math.max(3, w / 90));
 
     const out = canvasOf(w, h), ctx = out.getContext('2d');
     ctx.drawImage(back, 0, 0);
     // bayangan lembut di belakang orang agar tidak terlihat "tempelan"
     const shadow = canvasOf(w, h), shx = shadow.getContext('2d');
     shx.drawImage(shape, 0, 0); shx.globalCompositeOperation = 'source-in'; shx.fillStyle = '#000'; shx.fillRect(0, 0, w, h);
-    ctx.save(); ctx.globalAlpha = .22; ctx.filter = `blur(${Math.round(w / 45)}px)`;
-    ctx.drawImage(shadow, w * .012, h * .018); ctx.restore();
+    ctx.save(); ctx.globalAlpha = .22; PB.blurDraw(ctx, shadow, Math.round(w / 45), w * .012, h * .018, w, h); ctx.restore();
     ctx.drawImage(person, 0, 0);
     ctx.globalAlpha = .45; ctx.drawImage(wrap, 0, 0); ctx.globalAlpha = 1;
     return out;

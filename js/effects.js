@@ -11,23 +11,86 @@
     return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
   function mk(w, h, opts) { const c = document.createElement('canvas'); c.width = w; c.height = h; c._x = c.getContext('2d', opts); return c; }
-  /* salinan foto (opsional dengan filter CSS) */
-  function base(src, filter) {
-    const c = mk(src.width, src.height), x = c._x;
-    if (filter && 'filter' in x) x.filter = filter;
-    x.drawImage(src, 0, 0); x.filter = 'none';
+
+  /* ---- penyesuaian warna TANPA ctx.filter (Safari iPhone/iPad mengabaikan ctx.filter) ----
+     resep ditulis seperti filter CSS: 'brightness(1.05) contrast(1.2) saturate(1.1) sepia(.1)' */
+  function parseTone(str) {
+    const out = []; String(str || '').replace(/(brightness|contrast|saturate|sepia)\(\s*([\d.]+)\s*\)/g, (m, k, v) => { out.push([k, parseFloat(v)]); return m; });
+    return out;
+  }
+  /* versi komposit (untuk foto ukuran penuh: tanpa loop per piksel) */
+  function compTone(x, w, h, str) {
+    const self = x.canvas;
+    parseTone(str).forEach(([k, v]) => {
+      x.save();
+      if (k === 'brightness') {
+        if (v > 1) { x.globalCompositeOperation = 'lighter'; x.globalAlpha = Math.min(1, v - 1); x.drawImage(self, 0, 0); }
+        else if (v < 1) { x.globalAlpha = 1 - v; x.fillStyle = '#000'; x.fillRect(0, 0, w, h); }
+      } else if (k === 'contrast') {
+        if (v > 1) { x.globalCompositeOperation = 'overlay'; x.globalAlpha = Math.min(1, v - 1); x.drawImage(self, 0, 0); }
+        else if (v < 1) { x.globalAlpha = 1 - v; x.fillStyle = '#808080'; x.fillRect(0, 0, w, h); }
+      } else if (k === 'saturate') {
+        if (v < 1) { x.globalCompositeOperation = 'saturation'; x.globalAlpha = 1 - v; x.fillStyle = '#808080'; x.fillRect(0, 0, w, h); }
+        else if (v > 1) { x.globalCompositeOperation = 'soft-light'; x.globalAlpha = Math.min(1, (v - 1) * 1.6); x.drawImage(self, 0, 0); }
+      } else if (k === 'sepia' && v > 0) {
+        x.globalCompositeOperation = 'color'; x.globalAlpha = Math.min(1, v); x.fillStyle = 'rgb(173,154,120)'; x.fillRect(0, 0, w, h);
+      }
+      x.restore();
+    });
+  }
+  /* versi per piksel yang persis seperti filter CSS (hanya untuk kanvas kecil) */
+  function pixelTone(c, str) {
+    const ops = parseTone(str); if (!ops.length) return c;
+    const x = c.getContext('2d'); let id;
+    try { id = x.getImageData(0, 0, c.width, c.height); } catch (e) { return c; }
+    const mats = ops.map(([k, v]) => {
+      if (k === 'brightness') return [v, 0, 0, 0, v, 0, 0, 0, v, 0];
+      if (k === 'contrast') return [v, 0, 0, 0, v, 0, 0, 0, v, (.5 - .5 * v) * 255];
+      if (k === 'saturate') return [.213 + .787 * v, .715 - .715 * v, .072 - .072 * v, .213 - .213 * v, .715 + .285 * v, .072 - .072 * v, .213 - .213 * v, .715 - .715 * v, .072 + .928 * v, 0];
+      const a = 1 - Math.min(1, v); // sepia
+      return [.393 + .607 * a, .769 - .769 * a, .189 - .189 * a, .349 - .349 * a, .686 + .314 * a, .168 - .168 * a, .272 - .272 * a, .534 - .534 * a, .131 + .869 * a, 0];
+    });
+    const d = id.data, cl = v => v < 0 ? 0 : v > 255 ? 255 : v;
+    for (let i = 0; i < d.length; i += 4) {
+      let r = d[i], g = d[i + 1], b = d[i + 2];
+      for (let k = 0; k < mats.length; k++) {
+        const m = mats[k], o = m[9];
+        const R = cl(m[0] * r + m[1] * g + m[2] * b + o), G = cl(m[3] * r + m[4] * g + m[5] * b + o), B = cl(m[6] * r + m[7] * g + m[8] * b + o);
+        r = R; g = G; b = B;
+      }
+      d[i] = r; d[i + 1] = g; d[i + 2] = b;
+    }
+    x.putImageData(id, 0, 0);
     return c;
   }
-  /* versi kecil foto, opsional diblur (tepi diperluas agar blur tidak menggelap di pinggir) */
+  /* blur kanvas kecil: perkecil → haluskan → perbesar (tanpa ctx.filter) */
+  function blurSmall(c, b) {
+    if (PB.blurCanvas) return PB.blurCanvas(c, b);
+    const w = c.width, h = c.height, f = Math.max(1, b * .9), tw = Math.max(2, Math.round(w / f)), th = Math.max(2, Math.round(h / f));
+    const t = mk(tw, th); t._x.imageSmoothingQuality = 'high'; t._x.drawImage(c, 0, 0, tw, th);
+    const m = mk(Math.min(w, tw * 4), Math.min(h, th * 4)); m._x.imageSmoothingQuality = 'high'; m._x.drawImage(t, 0, 0, m.width, m.height);
+    const o = mk(w, h); o._x.imageSmoothingQuality = 'high'; o._x.drawImage(m, 0, 0, w, h);
+    return o;
+  }
+  /* salinan foto (opsional dengan resep warna) */
+  function base(src, filter) {
+    const c = mk(src.width, src.height), x = c._x;
+    x.drawImage(src, 0, 0);
+    if (filter) compTone(x, c.width, c.height, filter);
+    return c;
+  }
+  /* versi kecil foto, opsional diwarnai + diblur (tepi diperluas agar blur tidak menggelap di pinggir) */
   function small(src, maxW, filter, blurFrac) {
     const sc = Math.min(1, maxW / src.width), w = Math.max(16, Math.round(src.width * sc)), h = Math.max(16, Math.round(src.height * sc));
     const t = mk(w, h), tx = t._x; tx.imageSmoothingQuality = 'high';
-    tx.drawImage(src, 0, 0, w, h); // perkecil dulu: filter/blur hanya pada kanvas kecil (cepat)
-    if (!filter && !blurFrac) return t;
-    const c = mk(w, h), x = c._x;
-    const b = blurFrac ? Math.max(1, w * blurFrac) : 0, pad = b * 2.2;
-    if ('filter' in x) x.filter = [filter || '', b ? 'blur(' + b.toFixed(1) + 'px)' : ''].join(' ').trim() || 'none';
-    x.drawImage(t, -pad, -pad, w + pad * 2, h + pad * 2); x.filter = 'none';
+    tx.drawImage(src, 0, 0, w, h); // perkecil dulu: warna/blur hanya pada kanvas kecil (cepat)
+    if (filter) pixelTone(t, filter);
+    if (!blurFrac) return t;
+    const b = Math.max(1, w * blurFrac), pad = Math.ceil(b * 2.2);
+    const p = mk(w + pad * 2, h + pad * 2), px = p._x; px.imageSmoothingQuality = 'high';
+    px.drawImage(t, 0, 0, p.width, p.height); px.drawImage(t, pad, pad); // tepi diregang agar blur tidak menggelap
+    const bl = blurSmall(p, b), c = mk(w, h);
+    c._x.drawImage(bl, pad, pad, w, h, 0, 0, w, h);
     return c;
   }
   /* bloom: beberapa lapis blur digabung di kanvas kecil, lalu sekali diperbesar (hemat waktu) */
@@ -97,14 +160,14 @@
   }
   function heartSprite(color) {
     const key = 'h' + color; if (sprites[key]) return sprites[key];
-    const n = 160, c = mk(n, n), x = c._x, k = n * .62 / 32;
-    if ('filter' in x) x.filter = 'blur(' + (n * .018).toFixed(1) + 'px)';
+    const n = 160, c0 = mk(n, n), x = c0._x, k = n * .62 / 32;
     x.translate(n / 2, n / 2); x.beginPath();
     for (let i = 0; i <= 64; i++) { const t = i / 64 * TAU, s = Math.sin(t); x.lineTo(16 * s * s * s * k, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t) + 2.5) * k); }
     x.closePath();
     const g = x.createRadialGradient(0, 0, 0, 0, 0, n * .4); g.addColorStop(0, color.replace('A', '.55')); g.addColorStop(.7, color.replace('A', '.75')); g.addColorStop(1, color.replace('A', '.95'));
     x.fillStyle = g; x.fill();
     x.lineWidth = n * .03; x.strokeStyle = color.replace('A', '1'); x.stroke();
+    const c = blurSmall(c0, n * .018); // tepi hati sedikit lembut (bokeh)
     sprites[key] = c; return c;
   }
   /* titik terang foto (dari versi mini) untuk tempat kilau */
@@ -348,4 +411,6 @@
   ];
 
   PB.EFFECTS = EFFECTS;
+  /* alat bantu dipakai ulang oleh effects-more.js */
+  PB.fxKit = { TAU, rngOf, mk, base, small, compTone, pixelTone, blurSmall, fill, radial, vignette, grain, patternFill, getGrain, sparkleSprite, brightSpots, edgePoint };
 })();

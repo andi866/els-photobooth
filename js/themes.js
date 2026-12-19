@@ -669,12 +669,30 @@
     else rr(ctx, s.x - g, s.y - g, s.w + g * 2, s.h + g * 2, radius + (radius ? g : 0));
   }
 
+  const fCache = new WeakMap();
   function drawCover(ctx, img, s, radius, filterCss) {
+    const PB = window.PB;
     const iw = img.width, ih = img.height, sc = Math.max(s.w / iw, s.h / ih);
-    const sw = s.w / sc, sh = s.h / sc;
+    const sw = s.w / sc, sh = s.h / sc, sx = (iw - sw) / 2, sy = (ih - sh) / 2;
     ctx.save(); slotPath(ctx, s, radius); ctx.clip();
-    if (filterCss && filterCss !== 'none') ctx.filter = filterCss;
-    ctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, s.x, s.y, s.w, s.h);
+    if (filterCss && typeof filterCss === 'object' && filterCss.id !== 'normal' && PB.filterImage) {
+      // filter piksel hanya pada potongan seukuran slot di hasil (jauh lebih ringan dari foto penuh; jalan di Safari)
+      const t = ctx.getTransform ? ctx.getTransform() : { a: 1 }, k = Math.abs(t.a) || 1;
+      const pw = Math.max(1, Math.round(Math.min(sw, s.w * k))), ph = Math.max(1, Math.round(pw * s.h / s.w));
+      const key = filterCss.id + ':' + filterCss.k + ':' + pw + 'x' + ph, hit = fCache.get(img);
+      let out = hit && hit.key === key ? hit.c : null;
+      if (!out) {
+        const crop = document.createElement('canvas'); crop.width = pw; crop.height = ph;
+        const cx = crop.getContext('2d'); cx.imageSmoothingQuality = 'high';
+        cx.drawImage(img, sx, sy, sw, sh, 0, 0, pw, ph);
+        out = PB.filterImage(crop, filterCss.id, filterCss.k);
+        fCache.set(img, { key, c: out });
+      }
+      ctx.drawImage(out, s.x, s.y, s.w, s.h);
+    } else {
+      if (typeof filterCss === 'string' && filterCss !== 'none') ctx.filter = filterCss;
+      ctx.drawImage(img, sx, sy, sw, sh, s.x, s.y, s.w, s.h);
+    }
     ctx.restore();
   }
 

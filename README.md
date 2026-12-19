@@ -35,6 +35,9 @@ Buka **https://andi866.github.io/els-photobooth/** lalu:
 - **Frame 🧡 ELS.ID**: *ELS.ID Oranye* (gaya poster oranye ELS.ID dengan bingkai ala postingan Instagram & laptop) dan
   *Promo ELS.ID* (gaya poster promo biru, bisa dipakai harian). Teks promo diatur di ⚙ Pengaturan → *Judul promo* & *Keterangan promo*
   (mis. "YEAR END SALE 2026" / "Diskon hingga Rp1 Juta"); kosongkan untuk teks umum
+- **29 filter ala TikTok** (Potret · Vibes · Retro · Mono, mis. Glowing, Seoul Soft, Golden Hour, Teal & Oranye, Film 90an)
+  dengan **pengatur kekuatan** 0–100%; diproses per piksel sehingga hasilnya sama di iPhone, Android & PC
+- **27 efek** (Glow · Retro · Seru · Unik), mis. Bintang Kilau, Aura, Kamera Digital, Camcorder, Konfeti, Salju, Cermin, Piksel 8-bit
 - **Ringan di iPhone/Android/PC**: pratinjau kamera langsung (tanpa gambar ulang tiap frame), AI latar dimuat saat dibutuhkan,
   thumbnail digambar hanya saat terlihat, tanpa efek blur berat, file aplikasi tersimpan di perangkat (buka instan)
 - **Hasil setajam kamera**: kamera dibuka di resolusi maksimal yang didukung; hasil disusun hingga 2× (2400×3600 px) mengikuti resolusi foto asli (bisa diubah ke Standar di ⚙)
@@ -71,6 +74,8 @@ js/themes-special.js  template Hari Ibu + jadwal musim tema spesial
 js/backgrounds-more.js  latar: kafe, perpustakaan, pantai, gunung, toko gadget, Hari Ibu, Ramadan, dll.
 js/themes.js          tata letak + template + penyusun foto akhir
 js/themes-titles.js   frame berjudul kekinian
+js/filters.js         filter warna (piksel) + blur yang jalan di Safari
+js/effects-more.js    efek tambahan (kilau, aura, camcorder, konfeti, dll.)
 js/themes-els.js      frame brand ELS.ID (ELS.ID Oranye, Promo ELS.ID)
 js/stickers.js        stiker (digambar di kode)
 js/effects.js         efek foto

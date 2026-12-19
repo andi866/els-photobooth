@@ -361,3 +361,8 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 .branch-edit textarea { resize: vertical; margin-bottom: 8px; }
 @media (max-width: 640px) { .uf-grid { grid-template-columns: 1fr; } .user-row { grid-template-columns: 1fr; } .user-row .ur-act { justify-content: flex-end; } #btnAccount span { max-width: 80px; overflow: hidden; text-overflow: ellipsis; } }
 @media (prefers-reduced-motion: reduce) { .mq-track, .orb-ring, .orb-ring::after { animation: none; } }
+
+/* pengatur kekuatan filter */
+.strength { display: flex; align-items: center; gap: 12px; margin: 0 18px 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.strength input { flex: 1; accent-color: var(--or); height: 28px; }
+.strength b { min-width: 40px; text-align: right; color: #fff; }

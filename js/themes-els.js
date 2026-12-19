@@ -298,6 +298,7 @@
   });
   const promoTitle = T => String(T.promoTitle || '').trim() || 'PROMO SPESIAL ELS.ID';
   const promoSub = T => String(T.promoSub || '').trim() || 'Diskon & Hadiah Menarik Setiap Hari!';
+  const ORANGE = (ctx, y0, y1) => lin(ctx, 0, y0, 0, y1, [[0, '#ffb347'], [.5, '#ff7a18'], [1, '#e8480c']]);
   const BLUE = (ctx, y0, y1) => lin(ctx, 0, y0, 0, y1, [[0, '#4aa8ff'], [.55, '#1f6fff'], [1, '#0b3fbf']]);
 
   /* Garis diagonal warna-warni di sudut (sx,sy = arah ke dalam) */
@@ -309,13 +310,13 @@
     });
   }
   /* Logo + label kecil sebaris (ala "ELS.ID  YEAR END SALE 2026") */
-  function logoRow(ctx, T, cx, cy, maxW, lh, label) {
+  function logoRow(ctx, T, cx, cy, maxW, lh, label, color) {
     const lb = logoBox(ctx, T, maxW * .45, lh), gap = lh * .35;
     let fs = lh * .62; const lw0 = measure(ctx, label, fs, 800, POP, .04), room = maxW - lb.w - gap;
     if (lw0 > room) fs = fitSize(ctx, label, fs, 800, POP, room, .04);
     const lw = label ? measure(ctx, label, fs, 800, POP, .04) : 0, tot = lb.w + (label ? gap + lw : 0), x0 = cx - tot / 2;
     brand(ctx, T, x0 + lb.w / 2, cy, maxW * .45, lh, { logoColor: 'original', color: '#ff7a18', fam: POP, weight: 800 });
-    if (label) text(ctx, label, x0 + lb.w + gap, cy - lb.h * .08, { size: fs, weight: 800, fam: POP, color: '#13224a', align: 'left', ls: .04 });
+    if (label) text(ctx, label, x0 + lb.w + gap, cy - lb.h * .08, { size: fs, weight: 800, fam: POP, color: color || '#13224a', align: 'left', ls: .04 });
   }
   /* Kupon kuning + ikon tiket biru "%" */
   function coupon(ctx, str, cx, cy, maxW, h) {
@@ -428,7 +429,7 @@
       const c = cq || fallbackInfo(r), ha = headArea(r, c, 30), cx = r.x + r.w / 2, n = r.w < 800;
       const title = promoTitle(T), sub = promoSub(T);
       if (ha.h < 125) { // ringkas (4-cut strip): logo + judul promo, lalu kupon
-        logoRow(ctx, T, cx, ha.y0 + ha.h * .28, r.w * .74, ha.h * .28, title);
+        logoRow(ctx, T, cx, ha.y0 + ha.h * .28, r.w * .74, ha.h * .28, title, '#f26a0c');
         coupon(ctx, sub, cx, ha.y0 + ha.h * .75, r.w * .84, ha.h * .4);
         return;
       }
@@ -438,8 +439,8 @@
       if (hs < want * .55 && title.indexOf(' ') > 0) { lines = split2(title); hs = Math.min(want * .56, ...lines.map(l => fitSize(ctx, l, want * .56, 'italic 800', POP, r.w * .88))); }
       lines.forEach((l, i) => {
         const y = hy + (i - (lines.length - 1) / 2) * hs * 1.02;
-        text(ctx, l, cx, y, { size: hs, weight: 'italic 800', fam: POP, color: '#fff', stroke: '#ffffff', strokeW: hs * .16, shadow: 'rgba(20,70,180,.35)' });
-        text(ctx, l, cx, y, { size: hs, weight: 'italic 800', fam: POP, color: BLUE(ctx, y - hs * .5, y + hs * .5) });
+        text(ctx, l, cx, y, { size: hs, weight: 'italic 800', fam: POP, color: '#fff', stroke: '#ffffff', strokeW: hs * .16, shadow: 'rgba(200,80,10,.35)' });
+        text(ctx, l, cx, y, { size: hs, weight: 'italic 800', fam: POP, color: ORANGE(ctx, y - hs * .5, y + hs * .5) });
       });
       coupon(ctx, sub, cx, ha.y0 + ha.h * .84, r.w * (n ? .94 : .9), ha.h * .27);
     },

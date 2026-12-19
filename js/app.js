@@ -2,7 +2,7 @@
 (function () {
   const S = PB.settings;
   const $ = id => document.getElementById(id);
-  const state = { screen: 'home', layout: 'strip4', theme: 'korea', bg: 'none', filter: 'normal', effect: 'none',
+  const state = { screen: 'home', layout: 'strip4', theme: 'korea', bg: 'none', filter: 'normal', filterK: 1, effect: 'none',
     mode: S.mode === 'boomerang' ? 'boomerang' : 'photo',
     raw: [], comp: [], shots: [], clips: [], stickers: [], shooting: false,
     finalCanvas: null, finalBlob: null, videoBlob: null, uploadId: 0 };
@@ -12,6 +12,7 @@
   const layout = () => PB.LAYOUTS.find(l => l.id === state.layout);
   const bgObj = () => backgrounds.find(b => b.id === state.bg) || backgrounds[0];
   const filterObj = () => PB.FILTERS.find(f => f.id === state.filter) || PB.FILTERS[0];
+  const filterSpec = () => ({ id: filterObj().id, k: state.filterK });
   const EFFECTS = () => (PB.EFFECTS && PB.EFFECTS.length ? PB.EFFECTS : [{ id: 'none', name: 'Tanpa Efek', apply: c => c }]);
   const effectObj = () => EFFECTS().find(e => e.id === state.effect) || EFFECTS()[0];
   const texts = () => ({ brand: S.brand, title: S.title, footer: S.footer, hashtag: S.hashtag, logo: logoImg, promoTitle: S.promoTitle || '', promoSub: S.promoSub || '' });
@@ -164,7 +165,7 @@
   }
   const seasonal = () => PB.THEMES.find(inSeason);
   const themeName = id => (PB.THEMES.find(t => t.id === id) || {}).name || '';
-  let tplCat = 'all', reviewCat = 'all', bgCat = 'all', stkCat = 'lucu';
+  let tplCat = 'all', reviewCat = 'all', bgCat = 'all', stkCat = 'lucu', fltCat = 'all', fxCat = 'all';
 
   function buildCats(box, cats, current, onPick) {
     box.innerHTML = '';
@@ -220,7 +221,7 @@
     });
     $('tplPicked').textContent = `${themeName(state.theme)} · ${layout().name}`;
   }
-  function goCamera() { if (!MOBILE) PB.camera.loadSegmenter(); state.raw = []; state.shots = []; state.clips = []; state.bg = 'none'; state.filter = 'normal'; state.effect = 'none'; state.stickers = []; show('camera'); }
+  function goCamera() { if (!MOBILE) PB.camera.loadSegmenter(); state.raw = []; state.shots = []; state.clips = []; state.bg = 'none'; state.filter = 'normal'; state.filterK = 1; state.effect = 'none'; state.stickers = []; show('camera'); }
   $('btnToCamera').addEventListener('click', goCamera);
 
   /* ---------- KAMERA ---------- */
@@ -363,7 +364,7 @@
       }
       $('shotCounter').textContent = '';
       await sleep(350);
-      state.bg = 'none'; state.filter = 'normal'; state.effect = 'none'; state.stickers = [];
+      state.bg = 'none'; state.filter = 'normal'; state.filterK = 1; state.effect = 'none'; state.stickers = [];
       state.comp = state.raw.slice(); state.shots = state.raw.slice();
       openEditor();
       // siapkan masker orang di belakang layar (bergantian, setelah editor tampil) agar ganti latar terasa cepat
@@ -409,7 +410,7 @@
   }
   function fillTray() {
     const row = $('trayItems'), cats = $('trayCats'), hint = $('trayHint');
-    row.innerHTML = ''; cats.innerHTML = ''; hint.hidden = true; row.scrollLeft = 0;
+    row.innerHTML = ''; cats.innerHTML = ''; hint.hidden = true; row.scrollLeft = 0; $('fltStrength').hidden = true;
     const jobs = [], tab = editTab;
     if (tab === 'tpl') {
       buildCats(cats, TPL_CATS, reviewCat, id => { reviewCat = id; fillTray(); });
@@ -418,7 +419,7 @@
         const b = trayItem('', t.name, t.id === state.theme, async () => { state.theme = t.id; await buildFinal(); });
         const h = document.createElement('div'); h.className = 'thumb-holder'; h.style.aspectRatio = cw + '/' + ch;
         b.insertBefore(h, b.firstChild); row.appendChild(b);
-        lazyVisible(b, () => { if (!h.firstChild) h.appendChild(PB.compose(document.createElement('canvas'), { layout: state.layout, theme: t.id, photos: state.shots.map(p => smallFor(p)), filter: filterObj().css, texts: texts(), scale: sc })); }, row);
+        lazyVisible(b, () => { if (!h.firstChild) h.appendChild(PB.compose(document.createElement('canvas'), { layout: state.layout, theme: t.id, photos: state.shots.map(p => smallFor(p)), filter: filterSpec(), texts: texts(), scale: sc })); }, row);
       });
     } else if (tab === 'bg') {
       buildCats(cats, BG_CATS, bgCat, id => { bgCat = id; fillTray(); });
@@ -428,7 +429,8 @@
       });
     } else if (tab === 'fx') {
       const sample = state.comp[0] && smallCopy(state.comp[0], 160);
-      EFFECTS().forEach(fx => {
+      if (PB.EFFECT_CATS) buildCats(cats, PB.EFFECT_CATS, fxCat, id => { fxCat = id; fillTray(); });
+      EFFECTS().filter(fx => fxCat === 'all' || fx.id === 'none' || fx.cat === fxCat).forEach(fx => {
         const b = trayItem('sq', fx.name, fx.id === state.effect, async () => { state.effect = fx.id; await applyFx(); });
         row.appendChild(b);
         jobs.push(() => { let c = sample ? fx.apply(cloneCanvas(sample), 0) : document.createElement('canvas'); c = squareThumb(c); b.insertBefore(c, b.firstChild); });
@@ -444,11 +446,16 @@
         row.appendChild(b); jobs.push(() => b.insertBefore(cloneCanvas(PB.stickerCanvas(st.id, 120)), b.firstChild));
       });
     } else if (tab === 'filter') {
-      const sample = state.shots[0] && smallCopy(state.shots[0], 160);
-      PB.FILTERS.forEach(f => {
-        const b = trayItem('sq', f.name, f.id === state.filter, async () => { state.filter = f.id; await buildFinal(); });
+      const sample = state.shots[0] && squareThumb(smallCopy(state.shots[0], 160));
+      buildCats(cats, PB.FILTER_CATS, fltCat, id => { fltCat = id; fillTray(); });
+      $('fltStrength').hidden = state.filter === 'normal';
+      $('fltRange').value = Math.round(state.filterK * 100); $('fltVal').textContent = Math.round(state.filterK * 100) + '%';
+      PB.FILTERS.filter(f => fltCat === 'all' || f.id === 'normal' || f.cat === fltCat).forEach(f => {
+        const b = trayItem('sq', f.name, f.id === state.filter, async () => {
+          state.filter = f.id; $('fltStrength').hidden = f.id === 'normal'; await buildFinal();
+        });
         row.appendChild(b);
-        jobs.push(() => { const c = sample ? squareThumb(cloneCanvas(sample)) : document.createElement('canvas'); if (f.css !== 'none') c.style.filter = f.css; b.insertBefore(c, b.firstChild); });
+        lazyVisible(b, () => b.insertBefore(sample ? PB.filterImage(cloneCanvas(sample), f.id, 1) : document.createElement('canvas'), b.firstChild), row);
       });
     }
     renderLazy('tray', jobs);
@@ -507,11 +514,17 @@
     await buildFinal();
   }
 
+  /* geser kekuatan filter (ala TikTok) — dibangun ulang setelah jari berhenti sebentar */
+  let fltTimer = 0;
+  $('fltRange').addEventListener('input', e => {
+    state.filterK = e.target.value / 100; $('fltVal').textContent = e.target.value + '%';
+    clearTimeout(fltTimer); fltTimer = setTimeout(buildFinal, 120);
+  });
   let finalToken = 0;
   async function buildFinal() {
     await PB.fontsReady();
     const tk = ++finalToken;
-    const c = PB.compose(document.createElement('canvas'), { layout: state.layout, theme: state.theme, photos: state.shots, filter: filterObj().css, texts: texts(), scale: MOBILE ? .7 : 1 });
+    const c = PB.compose(document.createElement('canvas'), { layout: state.layout, theme: state.theme, photos: state.shots, filter: filterSpec(), texts: texts(), scale: MOBILE ? .7 : 1 });
     state.previewCanvas = c;
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); // lebih cepat dari toDataURL (iOS)
     if (tk !== finalToken || !blob) return;
@@ -629,7 +642,7 @@
     return Math.min(2, Math.round(k * 100) / 100);
   }
   function exportCanvas(scale, photos) {
-    const c = PB.compose(document.createElement('canvas'), { layout: state.layout, theme: state.theme, photos: photos || state.shots, filter: filterObj().css, texts: texts(), scale });
+    const c = PB.compose(document.createElement('canvas'), { layout: state.layout, theme: state.theme, photos: photos || state.shots, filter: filterSpec(), texts: texts(), scale });
     drawStickers(c.getContext('2d'), c.width, c.height);
     return c;
   }
