@@ -16,7 +16,8 @@
     promoSub: '',
     cameraId: '',
     resolution: 'max',     // 'max' = resolusi tertinggi yang didukung kamera
-    quality: 'cam',        // 'cam' = hasil setajam kamera, 'std' = 1200×1800
+    quality: '2k',         // kualitas ekspor bawaan: hd | fhd | 2k | 4k
+    askQuality: true,      // tampilkan pilihan kualitas setiap ekspor
     mode: 'photo',         // 'photo' | 'boomerang'
     countdown: 3,
     resetSeconds: 90,
@@ -35,6 +36,8 @@
   if (!settings.gasUrl) settings.gasUrl = DEFAULT_GAS_URL;
   // v6: pakai resolusi maksimal kamera (pengaturan lama 1920×1080 dinaikkan sekali)
   if ((settings.ver || 0) < 6) { if (settings.resolution === '1920x1080') settings.resolution = 'max'; settings.ver = 6; }
+  // v10: kualitas ekspor HD/FHD/2K/4K (dulu 'cam' / 'std')
+  if ((settings.ver || 0) < 10) { settings.quality = settings.quality === 'std' ? 'fhd' : '2k'; settings.askQuality = true; settings.ver = 10; }
 
   /* Link setup sekali pakai: #kunci=XXXX → simpan kunci lalu hapus dari alamat */
   let keyFromLink = false;

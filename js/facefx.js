@@ -15,12 +15,15 @@
   const OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
   const EYE_A = [33, 133, 159, 145], EYE_B = [263, 362, 386, 374];
   const JAW_A = [132, 58, 172, 136], JAW_B = [361, 288, 397, 365];
-  const USED = Array.from(new Set(OVAL.concat(EYE_A, EYE_B, JAW_A, JAW_B, [105, 334, 1, 2, 4, 0, 13, 14, 61, 291, 50, 280, 168])));
+  const USED = Array.from(new Set(OVAL.concat(EYE_A, EYE_B, JAW_A, JAW_B, [105, 334, 1, 2, 4, 0, 13, 14, 61, 291, 50, 280, 168],
+    (PB.MAKEUP && PB.MAKEUP.LANDMARKS) || [])));
 
   const fx = {
     status: 'idle', // idle | loading | ready | error
     active: [],     // id aksesori aktif
     beauty: Object.assign({ white: 0, smooth: 0, slim: 0, eyes: 0 }, S.beauty || {}),
+    makeup: {},     // { lip:{id,k}, liner, shadow, blush, brow, lens }
+    look: 'none',
     tracks: [],
     lastSeen: 0
   };
@@ -130,6 +133,7 @@
 
   function geom(track, map) {
     const P = i => map(track.pts[i]);
+    P.raw = i => !!track.pts[i];
     let eA = avg(EYE_A.map(P)), eB = avg(EYE_B.map(P));
     if (eA.x > eB.x) { const t = eA; eA = eB; eB = t; } // eyeL = mata di kiri layar
     const O = { x: (eA.x + eB.x) / 2, y: (eA.y + eB.y) / 2 };
@@ -160,7 +164,8 @@
         const M = { x: (P(1).x * .55 + P(152).x * .45), y: (P(1).y * .55 + P(152).y * .45) };
         JAW_A.concat(JAW_B).forEach((i, k) => {
           const j = P(i), dx = M.x - j.x, dy = M.y - j.y, d = Math.hypot(dx, dy) || 1;
-          const amt = W * .065 * b.slim * (k % 4 === 0 ? .6 : 1);
+          // maksimal dibuat halus (dulu .065 → terlalu tirus); kurva lembut agar 0–60% tetap natural
+          const amt = W * .034 * (b.slim * (.6 + .4 * b.slim)) * (k % 4 === 0 ? .6 : 1);
           warps.push([j.x, j.y, dx / d * amt, dy / d * amt, W * .24]);
         });
       }
@@ -169,6 +174,30 @@
       }
     });
     return { warps, eyes };
+  }
+
+  /* posisi titik setelah warp kecantikan (kebalikan pemetaan shader, iterasi titik tetap) → makeup tetap pas di mata/rahang */
+  function warpFn(ctrl) {
+    if (!ctrl || (!ctrl.warps.length && !ctrl.eyes.length)) return p => p;
+    const f = o => {
+      let x = o.x, y = o.y;
+      for (const e of ctrl.eyes.slice(0, 6)) { const dx = x - e[0], dy = y - e[1], l = (dx * dx + dy * dy) / (e[2] * e[2]); if (l < 1) { const s = 1 - e[3] * (1 - l) * (1 - l); x = e[0] + dx * s; y = e[1] + dy * s; } }
+      const qx = x, qy = y;
+      ctrl.warps.slice(0, 24).forEach(w => { const dx = qx - w[0], dy = qy - w[1], l = (dx * dx + dy * dy) / (w[4] * w[4]); if (l < 1) { const k = (1 - l) * (1 - l); x -= w[2] * k; y -= w[3] * k; } });
+      return { x, y };
+    };
+    return s => { let o = { x: s.x, y: s.y }; for (let i = 0; i < 4; i++) { const q = f(o); o = { x: o.x + (s.x - q.x), y: o.y + (s.y - q.y) }; } return o; };
+  }
+  const makeupOn = () => !!(PB.MAKEUP && PB.MAKEUP.isOn(fx.makeup));
+  /* gambar makeup semua wajah ke lapisan multiply (mul) & biasa (nor) */
+  function drawMakeup(mul, nor, gs, ctrl, sc) {
+    if (!makeupOn() || !gs.length) return;
+    const wf = warpFn(ctrl);
+    gs.forEach(g => {
+      const cache = {};
+      const P = i => cache[i] || (cache[i] = g.P.raw(i) ? wf(g.P(i)) : null);
+      try { PB.MAKEUP.draw(mul, nor, P, fx.makeup, sc); } catch (e) { console.warn('makeup', e); }
+    });
   }
 
   /* ---------- WebGL kecantikan ---------- */
@@ -271,7 +300,7 @@ void main(){
   }
   let glView = null, glCap = null, glFailed = false;
   const beautyOn = () => { const b = fx.beauty; return b.white > 0 || b.smooth > 0 || b.slim > 0 || b.eyes > 0; };
-  const anyOn = () => fx.active.length > 0 || beautyOn();
+  const anyOn = () => fx.active.length > 0 || beautyOn() || makeupOn();
 
   /* ---------- gambar aksesori ---------- */
   function drawItems(ctx, gs, t) {
@@ -297,8 +326,10 @@ void main(){
     ui.glc = document.createElement('canvas'); ui.glc.className = 'fx-gl'; ui.glc.hidden = true;
     ui.overlay = document.createElement('canvas'); ui.overlay.className = 'fx-layer';
     ui.oc = ui.overlay.getContext('2d');
+    ui.mk = document.createElement('canvas'); ui.mk.className = 'fx-layer fx-makeup'; // dicampur multiply lewat CSS
+    ui.mkc = ui.mk.getContext('2d');
     const ref = opts.before || null;
-    ui.box.insertBefore(ui.glc, ref); ui.box.insertBefore(ui.overlay, ref);
+    ui.box.insertBefore(ui.glc, ref); ui.box.insertBefore(ui.mk, ref); ui.box.insertBefore(ui.overlay, ref);
   }
   function start() {
     ui.running = true;
@@ -310,6 +341,7 @@ void main(){
     if (raf) cancelAnimationFrame(raf); raf = null;
     if (ui.box) ui.box.classList.remove('beauty-on');
     if (ui.oc) ui.oc.clearRect(0, 0, ui.overlay.width, ui.overlay.height);
+    if (ui.mkc) ui.mkc.clearRect(0, 0, ui.mk.width, ui.mk.height);
   }
   function loop(now) {
     raf = ui.running ? requestAnimationFrame(loop) : null;
@@ -322,25 +354,28 @@ void main(){
   function render(now, on) {
     const [w, h] = ui.size(), ov = ui.overlay;
     if (ov.width !== w || ov.height !== h) { ov.width = w; ov.height = h; }
-    ui.oc.clearRect(0, 0, w, h);
+    if (ui.mk.width !== w || ui.mk.height !== h) { ui.mk.width = w; ui.mk.height = h; }
+    ui.oc.clearRect(0, 0, w, h); ui.mkc.clearRect(0, 0, w, h);
     if (!on) { ui.box.classList.remove('beauty-on'); ui.glc.hidden = true; note(''); return; }
     const crop = PB.camera.cropFor(ui.aspect());
     const gs = (fx.status === 'ready' && now - fx.lastSeen < 400) ? geomsFor(crop, w, h) : [];
     // kecantikan via WebGL
     let gl = false;
+    const ctrl = warpCtrl(gs);
     if (beautyOn() && !glFailed) {
       if (!glView || glView.lost) { glView = makeGL(ui.glc, false); if (!glView) glFailed = true; }
       if (glView) {
         const k = Math.min(1, glView.maxDim / Math.max(w, h));
-        gl = glView.render(PB.cam.source, crop, PB.cam.mirrored(), Math.round(w * k), Math.round(h * k), warpCtrl(gs), smoothRadius(gs, w, h) * k);
+        gl = glView.render(PB.cam.source, crop, PB.cam.mirrored(), Math.round(w * k), Math.round(h * k), ctrl, smoothRadius(gs, w, h) * k);
       }
     }
     ui.glc.hidden = !gl; ui.box.classList.toggle('beauty-on', gl);
+    drawMakeup(ui.mkc, ui.oc, gs, gl ? ctrl : null, 1);
     drawItems(ui.oc, gs, now / 1000);
     // petunjuk
     if (fx.status === 'loading') note('⏳ Memuat filter wajah…');
     else if (fx.status === 'error') note('Filter wajah butuh internet — coba lagi nanti');
-    else if (fx.active.length && !gs.length && performance.now() - (fx.startedAt || 0) > 1500) note('🙂 Arahkan wajah ke kamera');
+    else if ((fx.active.length || makeupOn()) && !gs.length && performance.now() - (fx.startedAt || 0) > 1500) note('🙂 Arahkan wajah ke kamera');
     else note('');
   }
   function note(t) { if (ui.note && ui.note.textContent !== t) { ui.note.textContent = t; ui.note.hidden = !t; } }
@@ -366,7 +401,19 @@ void main(){
         }
       } catch (e) { console.warn('Jepret kecantikan gagal', e); out = null; }
     }
+    const warped = !!out; // foto lewat WebGL (tirus/mata) → makeup ikut warp
     if (!out) out = PB.camera.capture(aspect, maxW);
+    if (makeupOn() && live) { // makeup menyatu di foto (sebelum latar virtual)
+      const gs = geomsFor(crop, out.width, out.height);
+      if (gs.length) {
+        const mul = document.createElement('canvas'); mul.width = out.width; mul.height = out.height;
+        const nor = document.createElement('canvas'); nor.width = out.width; nor.height = out.height;
+        drawMakeup(mul.getContext('2d'), nor.getContext('2d'), gs, warped ? warpCtrl(gs) : null, 1);
+        const x = out.getContext('2d');
+        x.save(); x.globalCompositeOperation = 'multiply'; x.drawImage(mul, 0, 0); x.restore();
+        x.drawImage(nor, 0, 0);
+      }
+    }
     if (fx.active.length && live) {
       const gs = geomsFor(crop, out.width, out.height);
       if (gs.length) {
@@ -401,6 +448,23 @@ void main(){
     emit();
   }
   function clearItems() { fx.active = []; emit(); }
+  /* makeup: set satu bagian, pakai look siap pakai, atau hapus semua */
+  function setMakeup(part, id, k) {
+    const cur = fx.makeup[part] || {};
+    fx.makeup[part] = { id: id === undefined ? cur.id : id, k: k === undefined ? (cur.k || .7) : Math.max(0, Math.min(1, k)) };
+    if (!fx.makeup[part].id) delete fx.makeup[part];
+    fx.look = 'custom';
+    if (makeupOn()) { fx.startedAt = performance.now(); load(); }
+    emit();
+  }
+  function setLook(id) {
+    const pr = PB.MAKEUP && PB.MAKEUP.PRESETS.find(p => p.id === id); if (!pr) return;
+    fx.makeup = {}; Object.keys(pr.set).forEach(part => { fx.makeup[part] = { id: pr.set[part][0], k: pr.set[part][1] }; });
+    fx.look = id;
+    if (makeupOn()) { fx.startedAt = performance.now(); load(); }
+    emit();
+  }
+  function clearMakeup() { fx.makeup = {}; fx.look = 'none'; emit(); }
   function setBeauty(k, v) {
     fx.beauty[k] = Math.max(0, Math.min(1, v));
     S.beauty = Object.assign({}, fx.beauty); PB.saveSettings();
@@ -408,5 +472,5 @@ void main(){
     emit();
   }
 
-  PB.faceFx = { state: fx, load, attach, start, stop, capture, withOverlay, toggle, clearItems, setBeauty, beautyOn, anyOn, on: f => listeners.push(f) };
+  PB.faceFx = { state: fx, load, attach, start, stop, capture, withOverlay, toggle, clearItems, setBeauty, beautyOn, anyOn, setMakeup, setLook, clearMakeup, makeupOn, on: f => listeners.push(f) };
 })();

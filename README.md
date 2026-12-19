@@ -35,6 +35,16 @@ Buka **https://andi866.github.io/els-photobooth/** lalu:
   Asli/Natural/Glowing/Maksimal, diproses WebGL (jalan di iPhone, tanpa `ctx.filter`); pengaturan kecantikan tersimpan di perangkat,
   aksesori direset tiap kembali ke layar awal. Efek ikut ke foto, Boomerang, cetak & QR; aksesori ditempel di atas latar virtual.
   Semua gambar aksesori digambar sendiri di kode (`js/face-items.js`).
+- **💋 Makeup virtual profesional (v10)** — kategori *Makeup* di panel Wajah: 7 look siap pakai (Natural, Soft Glam, Korean Look,
+  Pink Doll, Party Bold, Sunset ELS) atau atur sendiri per bagian dengan slider kekuatan: **Lipstik** 11 warna (termasuk Ombre
+  Korea & gloss), **Eyeliner** 7 gaya (Natural, Winged, Cat Eye, Puppy, Bulu Lentik, Bold, Coklat), **Eyeshadow** 8 warna
+  (shimmer/smoky), **Blush On** 6 warna (termasuk bronzer), **Alis** 4 warna, **Softlens** 6 warna. Makeup mengikuti efek
+  Tirus/Mata besar, menyatu di foto & Boomerang, dan direset untuk pelanggan berikutnya (`js/makeup.js`).
+  Tirus maksimal dibuat lebih halus agar tetap natural.
+- **Ekspor ala CapCut (v10)** — tombol *Selesai* membuka pilihan kualitas: **HD** 720 px, **Full HD** 1080 px, **2K** 1440 px
+  (disarankan untuk cetak 4R), **4K** 2160 px, lengkap dengan ukuran piksel & perkiraan besar file. Pilihan terakhir diingat;
+  admin bisa mematikan pertanyaan ini dan menentukan kualitas bawaan di ⚙ Pengaturan. Frame, teks & stiker digambar ulang tajam di
+  resolusi yang dipilih (tidak pecah saat dicetak).
 - **Tampilan v6 gelap modern**: layar awal dengan pita frame berjalan (loop), tombol MULAI bulat, menu di bawah (bottom bar & tab bar ala aplikasi kamera)
 - **Mode Foto & Boomerang**: Boomerang merekam ±1 detik gerakan per foto lalu jadi **video loop maju-mundur (MP4/WebM)** lengkap dengan frame, latar, efek & stiker; video ikut tersimpan di QR
 - **Stiker** (lucu, teks kekinian, gaya, gadget, spesial) — geser, cubit 2 jari / tarik ⤢ untuk ukuran & putar, ✕ hapus
@@ -88,6 +98,7 @@ js/themes-els.js      frame brand ELS.ID (ELS.ID Oranye, Promo ELS.ID)
 js/stickers.js        stiker (digambar di kode)
 js/effects.js         efek foto
 js/camera.js          kamera + segmentasi orang/latar
+js/makeup.js          makeup virtual (lipstik, eyeliner, eyeshadow, blush, alis, softlens) + look siap pakai
 js/facefx.js          filter wajah live: pelacakan wajah, kecantikan WebGL, jepret dengan efek
 js/face-items.js      aksesori wajah (digambar di kode) + thumbnail
 manifest.webmanifest, sw.js  aplikasi terpasang (PWA) + cache offline

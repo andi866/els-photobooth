@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,800;1,600&family=Caveat:wght@600;700&family=Space+Grotesk:wght@500;700&family=Bebas+Neue&family=Orbitron:wght@600;800&family=Fredoka:wght@600;700&family=Pacifico&family=Great+Vibes&family=Dancing+Script:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;1,500;1,600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="css/style.css?v=20261224a">
+  <link rel="stylesheet" href="css/style.css?v=20261225a">
 </head>
 <body>
 <div id="app">
@@ -107,6 +107,12 @@
           <label class="strength"><span>💧 Halus</span><input type="range" data-bk="smooth" min="0" max="100" step="5" value="0"><b>0</b></label>
           <label class="strength"><span>💎 Tirus</span><input type="range" data-bk="slim" min="0" max="100" step="5" value="0"><b>0</b></label>
           <label class="strength"><span>👀 Mata</span><input type="range" data-bk="eyes" min="0" max="100" step="5" value="0"><b>0</b></label>
+        </div>
+        <div class="makeup-box" id="makeupBox" hidden>
+          <div class="beauty-presets" id="mkLooks"></div>
+          <div class="mk-parts" id="mkParts"></div>
+          <div class="face-row mk-swatches" id="mkSwatches"></div>
+          <label class="strength" id="mkStrength"><span>Kekuatan</span><input type="range" id="mkRange" min="0" max="100" step="5" value="70"><b id="mkVal">70</b></label>
         </div>
       </div>
       <div class="mode-switch" id="modeSwitch">
@@ -237,6 +243,15 @@
   </div>
 </div>
 
+<div class="modal" id="exportModal" hidden>
+  <div class="modal-card small-card export-card">
+    <h2>📤 Ekspor Foto</h2>
+    <p class="muted">Pilih kualitas. Makin tinggi makin tajam saat dicetak atau di-zoom.</p>
+    <div class="q-list" id="qList"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" data-close>Batal</button><button class="btn btn-primary" id="btnExport">Ekspor</button></div>
+  </div>
+</div>
+
 <div class="modal" id="installModal" hidden>
   <div class="modal-card small-card">
     <h2>📲 Pasang sebagai Aplikasi</h2>
@@ -286,10 +301,13 @@
             <option value="1280x720">HD 1280×720</option>
             <option value="3840x2160">4K (jika didukung)</option>
           </select></label>
-          <label>Kualitas hasil foto<select class="input" id="sQuality">
-            <option value="cam">Sesuai kamera (tajam, file lebih besar)</option>
-            <option value="std">Standar (4R 1200×1800, file kecil)</option>
+          <label>Kualitas ekspor bawaan<select class="input" id="sQuality">
+            <option value="hd">HD (720 px)</option>
+            <option value="fhd">Full HD (1080 px)</option>
+            <option value="2k">2K (1440 px) — disarankan untuk cetak</option>
+            <option value="4k">4K (2160 px) — paling tajam</option>
           </select></label>
+          <label class="check"><input type="checkbox" id="sAskQuality"> Tanyakan kualitas setiap ekspor (ala CapCut)</label>
           <label>Hitung mundur (detik)<input class="input" type="number" min="1" max="10" id="sCountdown"></label>
           <label>Reset otomatis halaman QR (detik)<input class="input" type="number" min="20" max="600" id="sReset"></label>
           <label class="check"><input type="checkbox" id="sMirror"> Cerminkan foto (seperti kaca)</label>
@@ -322,24 +340,25 @@
 <video id="video" playsinline muted autoplay></video>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" async></script>
-<script src="js/config.js?v=20261224a" defer></script>
-<script src="js/logo-data.js?v=20261224a" defer></script>
-<script src="js/backgrounds.js?v=20261224a" defer></script>
-<script src="js/backgrounds-extra.js?v=20261224a" defer></script>
-<script src="js/backgrounds-more.js?v=20261224a" defer></script>
-<script src="js/filters.js?v=20261224a" defer></script>
-<script src="js/themes.js?v=20261224a" defer></script>
-<script src="js/themes-extra.js?v=20261224a" defer></script>
-<script src="js/themes-more.js?v=20261224a" defer></script>
-<script src="js/themes-special.js?v=20261224a" defer></script>
-<script src="js/themes-titles.js?v=20261224a" defer></script>
-<script src="js/themes-els.js?v=20261224a" defer></script>
-<script src="js/stickers.js?v=20261224a" defer></script>
-<script src="js/effects.js?v=20261224a" defer></script>
-<script src="js/effects-more.js?v=20261224a" defer></script>
-<script src="js/camera.js?v=20261224a" defer></script>
-<script src="js/face-items.js?v=20261224a" defer></script>
-<script src="js/facefx.js?v=20261224a" defer></script>
-<script src="js/app.js?v=20261224a" defer></script>
+<script src="js/config.js?v=20261225a" defer></script>
+<script src="js/logo-data.js?v=20261225a" defer></script>
+<script src="js/backgrounds.js?v=20261225a" defer></script>
+<script src="js/backgrounds-extra.js?v=20261225a" defer></script>
+<script src="js/backgrounds-more.js?v=20261225a" defer></script>
+<script src="js/filters.js?v=20261225a" defer></script>
+<script src="js/themes.js?v=20261225a" defer></script>
+<script src="js/themes-extra.js?v=20261225a" defer></script>
+<script src="js/themes-more.js?v=20261225a" defer></script>
+<script src="js/themes-special.js?v=20261225a" defer></script>
+<script src="js/themes-titles.js?v=20261225a" defer></script>
+<script src="js/themes-els.js?v=20261225a" defer></script>
+<script src="js/stickers.js?v=20261225a" defer></script>
+<script src="js/effects.js?v=20261225a" defer></script>
+<script src="js/effects-more.js?v=20261225a" defer></script>
+<script src="js/camera.js?v=20261225a" defer></script>
+<script src="js/face-items.js?v=20261225a" defer></script>
+<script src="js/makeup.js?v=20261225a" defer></script>
+<script src="js/facefx.js?v=20261225a" defer></script>
+<script src="js/app.js?v=20261225a" defer></script>
 </body>
 </html>

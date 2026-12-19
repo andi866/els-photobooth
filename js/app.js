@@ -66,7 +66,7 @@
     if (name === 'review') startBoomMini(); else stopBoomMini();
     if (name === 'home') {
       clearResultTimer(); state.shots = []; state.clips = []; state.stickers = [];
-      if (PB.faceFx) { PB.faceFx.clearItems(); $('facePanel').hidden = true; } // pelanggan berikutnya mulai tanpa aksesori (kecantikan tetap)
+      if (PB.faceFx) { PB.faceFx.clearItems(); PB.faceFx.clearMakeup(); $('facePanel').hidden = true; } // pelanggan berikutnya mulai tanpa aksesori (kecantikan tetap)
       const v = $('resultVideo'); v.pause(); v.removeAttribute('src');
       const sp = seasonal(); if (sp && state.theme !== sp.id) { state.theme = sp.id; buildTemplateGrid(); } // pelanggan berikutnya langsung melihat tema hari spesial
     }
@@ -392,10 +392,12 @@
   }
   function buildFacePanel() {
     if (!PB.faceFx) return;
-    const fx = PB.faceFx.state, row = $('faceItems'), beauty = faceCat === 'cantik';
-    buildCats($('faceCats'), PB.FACE_CATS, faceCat, id => { faceCat = id; buildFacePanel(); });
-    row.innerHTML = ''; row.hidden = beauty; $('beautyBox').hidden = !beauty;
+    const fx = PB.faceFx.state, row = $('faceItems'), beauty = faceCat === 'cantik', mk = faceCat === 'makeup';
+    const cats = PB.FACE_CATS.slice(); if (PB.MAKEUP && !cats.some(c => c[0] === 'makeup')) cats.splice(2, 0, ['makeup', '💋 Makeup']);
+    buildCats($('faceCats'), cats, faceCat, id => { faceCat = id; buildFacePanel(); });
+    row.innerHTML = ''; row.hidden = beauty || mk; $('beautyBox').hidden = !beauty; $('makeupBox').hidden = !mk;
     if (beauty) { syncBeauty(); return; }
+    if (mk) { buildMakeup(); return; }
     const none = faceItem('Tanpa', !fx.active.length, () => PB.faceFx.clearItems());
     none.dataset.id = ''; none.insertBefore(Object.assign(document.createElement('i'), { className: 'face-none', textContent: '🚫' }), none.firstChild);
     row.appendChild(none);
@@ -404,6 +406,38 @@
       b.dataset.id = it.id; b.insertBefore(cloneCanvas(PB.faceArt.thumb(it.id, 128)), b.firstChild); row.appendChild(b);
     });
   }
+  /* ---------- MAKEUP: look siap pakai + atur per bagian (lipstik, eyeliner, dll.) ---------- */
+  let mkPart = 'lip';
+  function buildMakeup() {
+    const fx = PB.faceFx.state, M = PB.MAKEUP;
+    const looks = $('mkLooks'); looks.innerHTML = '';
+    M.PRESETS.forEach(pr => {
+      const b = document.createElement('button'); b.className = 'cat' + (fx.look === pr.id ? ' active' : ''); b.textContent = pr.name;
+      b.onclick = () => { PB.faceFx.setLook(pr.id); buildMakeup(); }; looks.appendChild(b);
+    });
+    const parts = $('mkParts'); parts.innerHTML = '';
+    M.PARTS.forEach(p => {
+      const b = document.createElement('button'); b.textContent = p.icon + ' ' + p.name;
+      b.className = (p.id === mkPart ? 'active' : '') + (fx.makeup[p.id] ? ' set' : '');
+      b.onclick = () => { mkPart = p.id; buildMakeup(); }; parts.appendChild(b);
+    });
+    const part = M.PARTS.find(p => p.id === mkPart), cur = fx.makeup[mkPart], row = $('mkSwatches'); row.innerHTML = '';
+    const sw = (label, color, active, onClick) => {
+      const b = document.createElement('button'); b.className = 'face-item' + (active ? ' active' : '');
+      const i = document.createElement('i'); i.className = 'sw' + (color ? '' : ' none');
+      if (color) i.style.background = `radial-gradient(circle at 35% 30%, rgba(255,255,255,.45), transparent 45%), ${color}`; else i.textContent = '🚫';
+      const sp = document.createElement('span'); sp.textContent = label; b.append(i, sp); b.onclick = onClick; row.appendChild(b);
+    };
+    sw('Tanpa', '', !cur, () => { PB.faceFx.setMakeup(mkPart, null); buildMakeup(); });
+    part.opts.forEach(o => sw(o.name, o.c, cur && cur.id === o.id, () => { PB.faceFx.setMakeup(mkPart, o.id); buildMakeup(); }));
+    $('mkStrength').hidden = !cur;
+    if (cur) { $('mkRange').value = Math.round(cur.k * 100); $('mkVal').textContent = $('mkRange').value; }
+    $('mkStrength').querySelector('span').textContent = part.name;
+  }
+  $('mkRange').addEventListener('input', e => {
+    $('mkVal').textContent = e.target.value; PB.faceFx.setMakeup(mkPart, undefined, e.target.value / 100);
+    $('mkLooks').querySelectorAll('.cat').forEach(c => c.classList.remove('active'));
+  });
   function syncBeauty() {
     const b = PB.faceFx.state.beauty;
     document.querySelectorAll('#beautyBox input[data-bk]').forEach(r => { r.value = Math.round(b[r.dataset.bk] * 100); r.nextElementSibling.textContent = r.value; });
@@ -693,15 +727,43 @@
   const pingpong = n => [...Array(n).keys()].concat(Array.from({ length: Math.max(0, n - 2) }, (_, i) => n - 2 - i));
 
   $('btnRetake').addEventListener('click', () => { state.raw = []; state.shots = []; state.clips = []; state.stickers = []; show('camera'); });
-  $('btnAccept').addEventListener('click', () => goResult());
+  /* Selesai → lembar pilihan kualitas (bisa dimatikan admin: langsung pakai kualitas bawaan) */
+  function openExport() {
+    exportQ = qualityObj(S.quality).id;
+    if (!S.askQuality) { goResult(); return; }
+    const L = layout(), list = $('qList'); list.innerHTML = '';
+    QUALITIES.forEach(q => {
+      const w = q.w, h = Math.round(w * (L.ch || 1800) / (L.cw || 1200)), mb = Math.max(.1, w * h * (q.jpg > .92 ? .42 : .34) / 1048576);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'q-opt' + (q.id === exportQ ? ' active' : '');
+      b.innerHTML = `<b>${q.name}</b><span>${w} × ${h} px<small>${q.desc} · ± ${mb.toFixed(1).replace('.', ',')} MB</small></span>` +
+        (q.tag ? `<span class="q-tag${q.tag === 'DISARANKAN' ? ' rec' : ''}">${q.tag}</span>` : '<span></span>');
+      b.onclick = () => { exportQ = q.id; list.querySelectorAll('.q-opt').forEach(x => x.classList.toggle('active', x === b)); };
+      b.ondblclick = () => $('btnExport').click();
+      list.appendChild(b);
+    });
+    $('exportModal').hidden = false;
+  }
+  $('btnExport').addEventListener('click', () => {
+    $('exportModal').hidden = true;
+    if (exportQ !== S.quality) { S.quality = exportQ; PB.saveSettings(); } // ingat pilihan terakhir
+    goResult();
+  });
+  $('btnAccept').addEventListener('click', openExport);
 
   /* ---------- HASIL ---------- */
   /* Hasil setajam kamera: skala kanvas mengikuti resolusi foto asli (maks 2× = 2400×3600) */
-  function outScale() {
-    if (S.quality === 'std') return 1;
-    const L = layout(); let k = 1;
-    L.panels.forEach(p => p.slots.forEach(sl => { const ph = state.shots[sl.shot]; if (ph) k = Math.max(k, Math.min(ph.width / sl.w, ph.height / sl.h)); }));
-    return Math.min(2, Math.round(k * 100) / 100);
+  /* Kualitas ekspor (ala CapCut): lebar sisi pendek hasil. Bingkai, teks & stiker digambar ulang tajam di resolusi ini. */
+  const QUALITIES = [
+    { id: 'hd', name: 'HD', w: 720, desc: 'Ringan untuk kirim chat', jpg: .9 },
+    { id: 'fhd', name: 'Full HD', w: 1080, desc: 'Pas untuk Story & medsos', jpg: .92 },
+    { id: '2k', name: '2K', w: 1440, desc: 'Tajam untuk cetak 4R', jpg: .93, tag: 'DISARANKAN' },
+    { id: '4k', name: '4K', w: 2160, desc: 'Paling tajam, cetak besar', jpg: .94, tag: 'ULTRA' }
+  ];
+  const qualityObj = id => QUALITIES.find(q => q.id === id) || QUALITIES[2];
+  let exportQ = S.quality;
+  function outScale(q) {
+    const L = layout(); const base = L.cw || 1200;
+    return qualityObj(q || exportQ).w / base;
   }
   function exportCanvas(scale, photos) {
     const c = PB.compose(document.createElement('canvas'), { layout: state.layout, theme: state.theme, photos: photos || state.shots, filter: filterSpec(), texts: texts(), scale });
@@ -732,8 +794,10 @@
       $('resultImg').removeAttribute('src');
       setQrState('loading', boom ? 'Membuat video…' : 'Menyiapkan QR…');
       await frame(); await frame();
+      const Q = qualityObj(exportQ);
       state.finalCanvas = exportCanvas(outScale());
-      state.finalBlob = await toBlob(state.finalCanvas, 'image/jpeg', .92);
+      state.finalBlob = await toBlob(state.finalCanvas, 'image/jpeg', Q.jpg);
+      $('resultTitle').innerHTML = escapeHtml($('resultTitle').textContent) + `<span class="q-badge">${Q.name}</span>`;
       const imgUrl = URL.createObjectURL(state.finalBlob);
       $('resultImg').src = imgUrl; $('printImg').src = imgUrl;
       if (boom) {
@@ -905,7 +969,7 @@
     $('sGasUrl').value = S.gasUrl; $('sKey').value = S.uploadKey;
     $('sBrand').value = S.brand; $('sTitle').value = S.title; $('sFooter').value = S.footer; $('sHashtag').value = S.hashtag; $('sPromoTitle').value = S.promoTitle || ''; $('sPromoSub').value = S.promoSub || '';
     $('sLogoPreview').src = S.logo || '';
-    $('sRes').value = S.resolution || 'max'; $('sQuality').value = S.quality || 'cam';
+    $('sRes').value = S.resolution || 'max'; $('sQuality').value = qualityObj(S.quality).id; $('sAskQuality').checked = S.askQuality !== false;
     $('sCountdown').value = S.countdown; $('sReset').value = S.resetSeconds;
     $('sMirror').checked = !!S.mirror; $('sSound').checked = !!S.sound; $('sMask').value = S.maskMode; $('sPin').value = '';
     const cams = await PB.camera.listCameras();
@@ -957,7 +1021,7 @@
       gasUrl: $('sGasUrl').value.trim(), uploadKey: $('sKey').value.trim(),
       brand: $('sBrand').value.trim(), title: $('sTitle').value.trim(), footer: $('sFooter').value.trim(), hashtag: $('sHashtag').value.trim(), promoTitle: $('sPromoTitle').value.trim(), promoSub: $('sPromoSub').value.trim(),
       logo: $('sLogoPreview').getAttribute('src') || '',
-      cameraId: $('sCamera').value, resolution: $('sRes').value, quality: $('sQuality').value,
+      cameraId: $('sCamera').value, resolution: $('sRes').value, quality: $('sQuality').value, askQuality: $('sAskQuality').checked,
       countdown: Math.min(10, Math.max(1, +$('sCountdown').value || 3)), resetSeconds: Math.min(600, Math.max(20, +$('sReset').value || 90)),
       mirror: $('sMirror').checked, sound: $('sSound').checked, maskMode: $('sMask').value
     });
