@@ -47,6 +47,8 @@ Buka **https://andi866.github.io/els-photobooth/** lalu:
   resolusi yang dipilih (tidak pecah saat dicetak).
 - **Tampilan v6 gelap modern**: layar awal dengan pita frame berjalan (loop), tombol MULAI bulat, menu di bawah (bottom bar & tab bar ala aplikasi kamera)
 - **Mode Foto & Boomerang**: Boomerang merekam ±1 detik gerakan per foto lalu jadi **video loop maju-mundur (MP4/WebM)** lengkap dengan frame, latar, efek & stiker; video ikut tersimpan di QR
+- **Mode Live Foto & GIF (v11)**: *Live Foto* merekam ±1,6 detik gerakan setelah jepret lalu jadi video yang berhenti di foto tajam (seperti Live Photo iPhone); *GIF* merekam ±1 detik per foto lalu jadi **GIF animasi** (pembuat GIF sendiri di `js/gif.js`, palet 255 warna, tanpa pustaka luar) yang mudah dibagikan di WhatsApp. Keduanya ikut tersimpan di QR (server Apps Script menerima `kind` boomerang/live/gif).
+- **Kamera mulus (v11)**: deteksi wajah berjalan di Web Worker (`js/face-worker.js`) sehingga pratinjau kamera tidak tersendat; model wajah dimuat saat layar pilih frame, dan kecantikan WebGL hanya digambar ulang saat ada bingkai video baru. Cadangan otomatis ke thread utama bila worker tidak didukung.
 - **Stiker** (lucu, teks kekinian, gaya, gadget, spesial) — geser, cubit 2 jari / tarik ⤢ untuk ukuran & putar, ✕ hapus
 - **Efek foto** (glow, film grain, light leak, glitter, VHS, dll.)
 - **Frame berjudul kekinian** (kategori ✍️ Judul Kekinian)
@@ -100,6 +102,8 @@ js/effects.js         efek foto
 js/camera.js          kamera + segmentasi orang/latar
 js/makeup.js          makeup virtual (lipstik, eyeliner, eyeshadow, blush, alis, softlens) + look siap pakai
 js/facefx.js          filter wajah live: pelacakan wajah, kecantikan WebGL, jepret dengan efek
+js/face-worker.js     deteksi wajah MediaPipe di thread terpisah (kamera tetap mulus)
+js/gif.js             pembuat GIF animasi (median cut + LZW) untuk mode GIF
 js/face-items.js      aksesori wajah (digambar di kode) + thumbnail
 manifest.webmanifest, sw.js  aplikasi terpasang (PWA) + cache offline
 js/app.js             alur layar, QR, upload, cetak, admin

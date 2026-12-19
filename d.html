@@ -43,9 +43,10 @@
     <img class="logo" src="assets/els-id-logo.png" alt="ELS.ID">
     <h1>Photo<span>booth</span></h1>
 
-    <div class="seg" id="seg" hidden><button id="tabVid" class="on">🔁 Video</button><button id="tabImg">🖼 Foto</button></div>
+    <div class="seg" id="seg" hidden><button id="tabVid" class="on">🔁 Boomerang</button><button id="tabImg">🖼 Foto</button></div>
     <div class="card" id="card">
       <video id="video" loop muted playsinline autoplay hidden></video>
+      <img id="gif" alt="GIF photobooth kamu" hidden>
       <div id="loading"><div class="spinner"></div><div class="muted">Mengambil fotomu…</div></div>
       <img id="photo" alt="Foto photobooth kamu" hidden>
       <div id="error" hidden></div>
@@ -53,7 +54,7 @@
 
     <div id="actions" hidden>
       <button class="btn primary" id="btnSave">⬇ Simpan ke Galeri</button>
-      <button class="btn primary" id="btnSaveVideo" hidden>🎬 Simpan Video Boomerang</button>
+      <button class="btn primary" id="btnSaveVideo" hidden>🎬 Simpan Video</button>
       <button class="btn story" id="btnShare" hidden>📸 Bagikan ke Story / WhatsApp</button>
       <a class="btn ghost" id="btnDownload" download>Unduh file (JPG)</a>
       <div class="tip">
@@ -72,7 +73,9 @@
   var SERVER = 'https://script.google.com/macros/s/AKfycbwbgbBFwdQ31LdVahkoiEusdzzKhQQTJVc5Rtv03khJabP7EbyemoeYBSK5sGAEQO5yIg/exec';
   var $ = function (id) { return document.getElementById(id); };
   var id = new URLSearchParams(location.search).get('id') || '';
-  var blob = null, file = null, name = 'ELS-Photobooth.jpg', vfile = null, vblob = null, vname = 'ELS-Boomerang.mp4';
+  var blob = null, file = null, name = 'ELS-Photobooth.jpg', vfile = null, vblob = null, vname = 'ELS-Boomerang.mp4', kind = 'boomerang';
+  var KIND = { boomerang: ['🔁 Boomerang', '🎬 Simpan Video Boomerang'], live: ['✨ Live Foto', '🎬 Simpan Video Live Foto'], gif: ['🎞️ GIF', '🎞️ Simpan GIF'] };
+  var isGif = function () { return vblob && /gif/.test(vblob.type); };
   function toBlob(j) {
     var bin = atob(j.data), u8 = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
@@ -80,7 +83,7 @@
   }
   function view(which) {
     var vid = which === 'video';
-    $('video').hidden = !vid; $('photo').hidden = vid;
+    $('video').hidden = !vid || isGif(); $('gif').hidden = !vid || !isGif(); $('photo').hidden = vid;
     $('tabVid').className = vid ? 'on' : ''; $('tabImg').className = vid ? '' : 'on';
   }
   function loadVideo(vid) {
@@ -90,16 +93,19 @@
         if (!j.ok) return;
         vblob = toBlob(j); vname = j.name || vname;
         try { vfile = new File([vblob], vname, { type: vblob.type }); } catch (e) { vfile = null; }
-        $('video').src = URL.createObjectURL(vblob); $('video').play().catch(function () {});
+        var k = KIND[kind] || KIND.boomerang;
+        $('tabVid').textContent = k[0]; $('btnSaveVideo').textContent = k[1];
+        if (isGif()) $('gif').src = URL.createObjectURL(vblob);
+        else { $('video').src = URL.createObjectURL(vblob); $('video').play().catch(function () {}); }
         $('seg').hidden = false; $('btnSaveVideo').hidden = false; view('video');
       }).catch(function () {});
   }
   $('tabVid').onclick = function () { view('video'); };
   $('tabImg').onclick = function () { view('photo'); };
   $('btnSaveVideo').onclick = function () {
-    if (vfile && navigator.canShare && navigator.canShare({ files: [vfile] })) { navigator.share({ files: [vfile], title: 'Boomerang ELS.ID' }).catch(function () {}); return; }
+    if (vfile && navigator.canShare && navigator.canShare({ files: [vfile] })) { navigator.share({ files: [vfile], title: 'Photobooth ELS.ID' }).catch(function () {}); return; }
     var a = document.createElement('a'); a.href = URL.createObjectURL(vblob); a.download = vname; document.body.appendChild(a); a.click(); a.remove();
-    toast('Video diunduh ✓');
+    toast(isGif() ? 'GIF diunduh ✓' : 'Video diunduh ✓');
   };
 
   function toast(m) { var t = $('toast'); t.textContent = m; t.classList.add('show'); setTimeout(function () { t.classList.remove('show'); }, 2500); }
@@ -120,6 +126,7 @@
         if (!j.ok) { fail(j.error || 'Foto tidak ditemukan'); return; }
         name = j.name || name;
         blob = toBlob(j);
+        kind = j.kind || 'boomerang';
         if (j.video) loadVideo(j.video);
         try { file = new File([blob], name, { type: blob.type }); } catch (e) { file = null; }
         var url = URL.createObjectURL(blob);

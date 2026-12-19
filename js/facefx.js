@@ -27,14 +27,50 @@
     tracks: [],
     lastSeen: 0
   };
-  let landmarker = null, loading = null, lastTs = 0, lastVidTime = -1, lastDet = 0;
+  let landmarker = null, loading = null, lastTs = 0, lastVidTime = -1, lastDet = 0, detMs = 12;
+  let lastGlTime = -1, glShown = false;
 
-  /* ---------- muat model ---------- */
+  /* ---------- muat model ----------
+   * Utama: deteksi di Web Worker (thread terpisah) → tampilan kamera tidak pernah tertahan.
+   * Cadangan: deteksi di thread utama bila worker tidak didukung / gagal. */
+  let worker = null, wBusy = false, wSent = 0;
+  const canWorker = () => typeof Worker !== 'undefined' && typeof createImageBitmap === 'function' && !/[?&]noworker/.test(location.search);
+  function loadWorker() {
+    return new Promise((resolve, reject) => {
+      let w;
+      try { w = new Worker(new URL('js/face-worker.js?v=20261226a', location.href)); } catch (e) { reject(e); return; }
+      const fail = e => { try { w.terminate(); } catch (x) { /* */ } reject(e); };
+      const to = setTimeout(() => fail(new Error('worker timeout')), 45000);
+      w.onerror = e => { clearTimeout(to); fail(new Error(e.message || 'worker error')); };
+      w.onmessage = e => {
+        const d = e.data;
+        if (d.type === 'ready') {
+          clearTimeout(to); worker = w;
+          w.onerror = ev => { console.warn('face worker', ev.message); worker = null; wBusy = false; fx.status = 'idle'; };
+          w.onmessage = onWorker; resolve();
+        } else if (d.type === 'error') { clearTimeout(to); fail(new Error(d.msg)); }
+      };
+      w.postMessage({ type: 'init', base: MP_BASE, model: FACE_MODEL, faces: MAX_FACES });
+    });
+  }
+  function onWorker(e) {
+    const d = e.data; if (d.type !== 'result') return;
+    wBusy = false;
+    detMs = detMs * .8 + d.ms * .2;
+    if (!ui.running) return;
+    const now = performance.now(), dt = Math.max(.008, (now - lastDet) / 1000 || .033); lastDet = now;
+    const faces = d.faces.map(a => { const lm = new Array(a.length / 2); for (let i = 0; i < lm.length; i++) lm[i] = { x: a[i * 2], y: a[i * 2 + 1] }; return lm; });
+    update(faces, d.dw, d.dh, dt, now);
+  }
   function load() {
     if (fx.status === 'ready') return Promise.resolve('ready');
     if (loading) return loading;
     fx.status = 'loading'; emit();
     loading = (async () => {
+      if (canWorker()) {
+        try { await loadWorker(); fx.status = 'ready'; loading = null; emit(); return fx.status; }
+        catch (e) { console.warn('Face worker gagal, pakai thread utama', e); }
+      }
       try {
         const mp = await import(`${MP_BASE}/vision_bundle.mjs`);
         const fileset = await mp.FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
@@ -71,20 +107,30 @@
   const det = document.createElement('canvas'), detX = det.getContext('2d', { willReadFrequently: false });
   function detect(now) {
     const src = PB.cam.source;
-    if (!landmarker || !src || !PB.cam.srcW) return;
+    if ((!landmarker && !worker) || !src || !PB.cam.srcW) return;
+    if (worker && wBusy) return;
     if (src.tagName === 'VIDEO') {
       if (src.readyState < 2 || !src.videoWidth) return;
       if (src.currentTime === lastVidTime) return;
       lastVidTime = src.currentTime;
     }
     const sw = src.videoWidth || src.width, sh = src.videoHeight || src.height;
-    const k = Math.min(1, (MOBILE ? 480 : 640) / Math.max(sw, sh));
+    const k = Math.min(1, (MOBILE ? 384 : 512) / Math.max(sw, sh));
     const dw = Math.round(sw * k), dh = Math.round(sh * k);
     if (det.width !== dw || det.height !== dh) { det.width = dw; det.height = dh; }
     detX.drawImage(src, 0, 0, dw, dh);
     let ts = Math.max(lastTs + 1, Math.round(now)); lastTs = ts;
-    let res;
+    if (worker) {
+      wBusy = true; wSent = now;
+      createImageBitmap(det).then(bitmap => {
+        if (!worker) { bitmap.close && bitmap.close(); wBusy = false; return; }
+        worker.postMessage({ type: 'detect', bitmap, ts, dw, dh }, [bitmap]);
+      }, () => { wBusy = false; });
+      return;
+    }
+    let res; const td = performance.now();
     try { res = landmarker.detectForVideo(det, ts); } catch (e) { console.warn('detectForVideo', e); return; }
+    detMs = detMs * .8 + (performance.now() - td) * .2; // rata-rata lama deteksi → atur jeda otomatis
     const dt = Math.max(.008, (now - lastDet) / 1000 || .033); lastDet = now;
     update(res && res.faceLandmarks || [], dw, dh, dt, now);
   }
@@ -200,6 +246,12 @@
     });
   }
 
+  /* titik kendali warp dalam skala lain (kanvas GL lebih kecil dari overlay) */
+  function scaleCtrl(c, k) {
+    if (k === 1) return c;
+    return { warps: c.warps.map(w => [w[0] * k, w[1] * k, w[2] * k, w[3] * k, w[4] * k]), eyes: c.eyes.map(e => [e[0] * k, e[1] * k, e[2] * k, e[3]]) };
+  }
+
   /* ---------- WebGL kecantikan ---------- */
   const VS = 'attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}';
   const FS = `
@@ -301,6 +353,8 @@ void main(){
   let glView = null, glCap = null, glFailed = false;
   const beautyOn = () => { const b = fx.beauty; return b.white > 0 || b.smooth > 0 || b.slim > 0 || b.eyes > 0; };
   const anyOn = () => fx.active.length > 0 || beautyOn() || makeupOn();
+  /* titik wajah hanya perlu bila ada aksesori, makeup, tirus atau mata besar (cerah/halus saja tidak butuh) */
+  const needsFace = () => fx.active.length > 0 || makeupOn() || fx.beauty.slim > 0 || fx.beauty.eyes > 0;
 
   /* ---------- gambar aksesori ---------- */
   function drawItems(ctx, gs, t) {
@@ -331,13 +385,16 @@ void main(){
     const ref = opts.before || null;
     ui.box.insertBefore(ui.glc, ref); ui.box.insertBefore(ui.mk, ref); ui.box.insertBefore(ui.overlay, ref);
   }
+  let loadTimer = 0;
   function start() {
-    ui.running = true;
-    if (!MOBILE || anyOn()) load();
+    ui.running = true; ui.since = performance.now(); lastGlTime = -1;
+    // model wajah dimuat SETELAH kamera tampil mulus (tidak membuat layar tersendat saat masuk)
+    clearTimeout(loadTimer);
+    if (needsFace()) loadTimer = setTimeout(() => { const go = () => { if (ui.running) load(); }; window.requestIdleCallback ? requestIdleCallback(go, { timeout: 1500 }) : go(); }, MOBILE ? 900 : 500);
     if (!raf) raf = requestAnimationFrame(loop);
   }
   function stop() {
-    ui.running = false;
+    ui.running = false; clearTimeout(loadTimer);
     if (raf) cancelAnimationFrame(raf); raf = null;
     if (ui.box) ui.box.classList.remove('beauty-on');
     if (ui.oc) ui.oc.clearRect(0, 0, ui.overlay.width, ui.overlay.height);
@@ -346,9 +403,12 @@ void main(){
   function loop(now) {
     raf = ui.running ? requestAnimationFrame(loop) : null;
     if (!ui.box || !PB.cam.ready) return;
-    const on = anyOn();
-    if (on && fx.status === 'idle') load();
-    if (on && fx.status === 'ready' && now - lastDet >= (MOBILE ? 45 : 30)) detect(now);
+    const on = anyOn(), face = needsFace();
+    if (face && fx.status === 'idle' && now - (ui.since || 0) > (MOBILE ? 900 : 500)) load();
+    // jeda deteksi menyesuaikan kemampuan perangkat: deteksi maks. ±30% waktu (HP lambat tetap mulus)
+    const gap = worker ? (MOBILE ? 45 : 30) : Math.max(MOBILE ? 50 : 33, detMs * (MOBILE ? 3.5 : 3));
+    if (worker && wBusy && now - wSent > 1500) wBusy = false; // jaga-jaga bila balasan worker hilang
+    if (face && fx.status === 'ready' && now - lastDet >= gap) detect(now);
     render(now, on);
   }
   function render(now, on) {
@@ -363,12 +423,18 @@ void main(){
     let gl = false;
     const ctrl = warpCtrl(gs);
     if (beautyOn() && !glFailed) {
-      if (!glView || glView.lost) { glView = makeGL(ui.glc, false); if (!glView) glFailed = true; }
+      if (!glView || glView.lost) { glView = makeGL(ui.glc, false); if (!glView) glFailed = true; lastGlTime = -1; }
       if (glView) {
-        const k = Math.min(1, glView.maxDim / Math.max(w, h));
-        gl = glView.render(PB.cam.source, crop, PB.cam.mirrored(), Math.round(w * k), Math.round(h * k), ctrl, smoothRadius(gs, w, h) * k);
+        // gambar ulang hanya saat ada bingkai video baru (video 30 fps ≠ layar 60 Hz → hemat setengah kerja GPU)
+        const src = PB.cam.source, vt = src && src.tagName === 'VIDEO' ? src.currentTime : now;
+        if (vt !== lastGlTime || !glShown) {
+          lastGlTime = vt;
+          const k = Math.min(1, glView.maxDim / Math.max(w, h), (MOBILE ? 900 : 1600) / Math.max(w, h));
+          glShown = glView.render(src, crop, PB.cam.mirrored(), Math.round(w * k), Math.round(h * k), scaleCtrl(ctrl, k), smoothRadius(gs, w, h) * k);
+        }
+        gl = glShown;
       }
-    }
+    } else glShown = false;
     ui.glc.hidden = !gl; ui.box.classList.toggle('beauty-on', gl);
     drawMakeup(ui.mkc, ui.oc, gs, gl ? ctrl : null, 1);
     drawItems(ui.oc, gs, now / 1000);
@@ -386,7 +452,7 @@ void main(){
     const crop = PB.camera.cropFor(aspect), k = maxW ? Math.min(1, maxW / crop.sw) : 1;
     let w = Math.round(crop.sw * k), h = Math.round(crop.sh * k), out = null;
     // deteksi ulang tepat pada bingkai yang dijepret (posisi aksesori pasti pas walau pratinjau sempat tersendat)
-    if (fx.status === 'ready' && performance.now() - lastDet > 20) detect(performance.now());
+    if (fx.status === 'ready' && !worker && performance.now() - lastDet > 20) detect(performance.now());
     const live = fx.status === 'ready' && performance.now() - fx.lastSeen < 400;
     if (beautyOn() && !glFailed) {
       try {
@@ -468,9 +534,9 @@ void main(){
   function setBeauty(k, v) {
     fx.beauty[k] = Math.max(0, Math.min(1, v));
     S.beauty = Object.assign({}, fx.beauty); PB.saveSettings();
-    if (beautyOn()) load();
+    if (needsFace()) load();
     emit();
   }
 
-  PB.faceFx = { state: fx, load, attach, start, stop, capture, withOverlay, toggle, clearItems, setBeauty, beautyOn, anyOn, setMakeup, setLook, clearMakeup, makeupOn, on: f => listeners.push(f) };
+  PB.faceFx = { state: fx, load, attach, start, stop, capture, withOverlay, toggle, clearItems, setBeauty, beautyOn, anyOn, setMakeup, setLook, clearMakeup, makeupOn, needsFace, on: f => listeners.push(f) };
 })();

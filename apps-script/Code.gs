@@ -219,8 +219,9 @@ function doPost(e) {
     var name = 'ELS-' + branch.replace(/[^\w-]+/g, '') + '-' + Utilities.formatDate(new Date(), tz, 'yyyyMMdd-HHmmss') + '-' +
       Math.random().toString(36).slice(2, 7) + (isJpg ? '.jpg' : '.png');
     var file = folder_().createFile(Utilities.newBlob(bytes, isJpg ? 'image/jpeg' : 'image/png', name));
-    var videoId = saveVideo_(body.video, name);
-    file.setDescription(JSON.stringify({ layout: body.layout || '', theme: body.theme || '', video: videoId, branch: branch, user: who ? who.username : 'kiosk' }));
+    var kind = /^(boomerang|live|gif)$/.test(String(body.kind || '')) ? String(body.kind) : 'boomerang';
+    var videoId = saveVideo_(body.video, name, kind);
+    file.setDescription(JSON.stringify({ layout: body.layout || '', theme: body.theme || '', video: videoId, kind: videoId ? kind : '', branch: branch, user: who ? who.username : 'kiosk' }));
 
     return json_({ ok: true, id: file.getId(), name: name, video: !!videoId, retentionDays: retentionDays_() });
   } catch (err) {
@@ -228,19 +229,21 @@ function doPost(e) {
   }
 }
 
-/* Video boomerang (opsional): MP4 atau WebM, disimpan di folder yang sama */
-function saveVideo_(dataUrl, photoName) {
+/* Klip gerak (opsional): Boomerang / Live Foto (MP4 atau WebM) atau GIF animasi, disimpan di folder yang sama */
+function saveVideo_(dataUrl, photoName, kind) {
   if (!dataUrl) return '';
-  var str = String(dataUrl), m = str.match(/^data:video\/(mp4|webm)[^,]*;base64,/i);
+  var str = String(dataUrl), m = str.match(/^data:(?:video\/(mp4|webm)|image\/(gif))[^,]*;base64,/i);
   if (!m) return '';
   var b64 = str.slice(str.indexOf(',') + 1);
   if (!b64 || b64.length > MAX_VIDEO_BASE64) return '';
-  var bytes = Utilities.base64Decode(b64), ext = m[1].toLowerCase();
+  var bytes = Utilities.base64Decode(b64), ext = (m[1] || m[2]).toLowerCase();
   var b = function (i) { return (bytes[i] + 256) % 256; };
   var ok = ext === 'mp4' ? (b(4) === 0x66 && b(5) === 0x74 && b(6) === 0x79 && b(7) === 0x70) // 'ftyp'
+    : ext === 'gif' ? (b(0) === 0x47 && b(1) === 0x49 && b(2) === 0x46 && b(3) === 0x38) // 'GIF8'
     : (b(0) === 0x1A && b(1) === 0x45 && b(2) === 0xDF && b(3) === 0xA3); // EBML
   if (!ok) return '';
-  var f = folder_().createFile(Utilities.newBlob(bytes, 'video/' + ext, photoName.replace(/\.(jpg|png)$/i, '') + '-boomerang.' + ext));
+  var mime = ext === 'gif' ? 'image/gif' : 'video/' + ext;
+  var f = folder_().createFile(Utilities.newBlob(bytes, mime, photoName.replace(/\.(jpg|png)$/i, '') + '-' + (kind || 'boomerang') + '.' + ext));
   return f.getId();
 }
 
@@ -266,10 +269,10 @@ function doGet(e) {
     try {
       var f = photoFile_(id);
       if (!f) return json_({ ok: false, error: 'Foto tidak ditemukan atau sudah kedaluwarsa' });
-      var b = f.getBlob(), video = '';
-      try { video = JSON.parse(f.getDescription() || '{}').video || ''; } catch (x) { video = ''; }
+      var b = f.getBlob(), video = '', kind = '';
+      try { var meta = JSON.parse(f.getDescription() || '{}'); video = meta.video || ''; kind = meta.kind || (video ? 'boomerang' : ''); } catch (x) { video = ''; }
       return json_({ ok: true, name: f.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()),
-        video: video, retentionDays: retentionDays_(), created: f.getDateCreated().getTime() });
+        video: video, kind: kind, retentionDays: retentionDays_(), created: f.getDateCreated().getTime() });
     } catch (err) { return json_({ ok: false, error: 'Foto tidak ditemukan' }); }
   }
   if (!id) {

@@ -3,7 +3,7 @@
   const S = PB.settings;
   const $ = id => document.getElementById(id);
   const state = { screen: 'home', layout: 'strip4', theme: 'korea', bg: 'none', filter: 'normal', filterK: 1, effect: 'none',
-    mode: S.mode === 'boomerang' ? 'boomerang' : 'photo',
+    mode: ['boomerang', 'live', 'gif'].includes(S.mode) ? S.mode : 'photo', clipMode: 'photo',
     raw: [], comp: [], shots: [], clips: [], stickers: [], shooting: false,
     finalCanvas: null, finalBlob: null, videoBlob: null, uploadId: 0 };
   let backgrounds = PB.BACKGROUNDS.slice();
@@ -63,6 +63,10 @@
     state.screen = name;
     if (name === 'camera') startPreview(); else stopPreview();
     if (PB.faceFx) { if (name === 'camera') PB.faceFx.start(); else PB.faceFx.stop(); }
+    // siapkan model wajah selagi pelanggan memilih frame (layar diam) → masuk kamera tanpa tersendat
+    if (name === 'template' && PB.faceFx && PB.faceFx.needsFace()) {
+      setTimeout(() => { if (state.screen !== 'template') return; const go = () => PB.faceFx.load(); window.requestIdleCallback ? requestIdleCallback(go, { timeout: 2000 }) : go(); }, 1200);
+    }
     if (name === 'review') startBoomMini(); else stopBoomMini();
     if (name === 'home') {
       clearResultTimer(); state.shots = []; state.clips = []; state.stickers = [];
@@ -223,7 +227,7 @@
     });
     $('tplPicked').textContent = `${themeName(state.theme)} · ${layout().name}`;
   }
-  function goCamera() { if (!MOBILE) PB.camera.loadSegmenter(); state.raw = []; state.shots = []; state.clips = []; state.bg = 'none'; state.filter = 'normal'; state.filterK = 1; state.effect = 'none'; state.stickers = []; show('camera'); }
+  function goCamera() { state.raw = []; state.shots = []; state.clips = []; state.bg = 'none'; state.filter = 'normal'; state.filterK = 1; state.effect = 'none'; state.stickers = []; show('camera'); }
   $('btnToCamera').addEventListener('click', goCamera);
 
   /* ---------- KAMERA ---------- */
@@ -280,13 +284,18 @@
   }
   function stopPreview() { if (pvRaf) cancelAnimationFrame(pvRaf); pvRaf = null; const v = $('pvVideo'); if (v.srcObject) { v.pause(); v.srcObject = null; } }
 
-  /* Mode Foto / Boomerang */
+  /* Mode Foto / Boomerang / Live Foto / GIF */
+  const MODES = {
+    photo: { label: 'Foto', hint: 'Latar, efek & stiker bisa ditambah setelah foto ✨' },
+    boomerang: { label: 'Boomerang', icon: '🔁', n: 14, fps: 12.5, file: 'Boomerang', hint: '🔁 Boomerang: tiap foto merekam ±1 detik gerakan — goyang, lompat, lempar rambut!' },
+    live: { label: 'Live Foto', icon: '✨', n: 20, fps: 12.5, file: 'LiveFoto', hint: '✨ Live Foto: foto + ±1,6 detik gerakan setelah jepret — senyum, kedip, lambaikan tangan!' },
+    gif: { label: 'GIF', icon: '🎞️', n: 8, fps: 8, file: 'GIF', hint: '🎞️ GIF: tiap foto merekam ±1 detik → GIF animasi, gampang dibagikan di WhatsApp' }
+  };
+  const isClip = m => m !== 'photo' && !!MODES[m];
   function updateMode() {
     document.querySelectorAll('#modeSwitch button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
-    $('btnShoot').classList.toggle('boom', state.mode === 'boomerang');
-    $('camHint').textContent = state.mode === 'boomerang'
-      ? '🔁 Boomerang: tiap foto merekam ±1 detik gerakan — goyang, lompat, lempar rambut!'
-      : 'Latar, efek & stiker bisa ditambah setelah foto ✨';
+    $('btnShoot').classList.toggle('boom', isClip(state.mode));
+    $('camHint').textContent = (MODES[state.mode] || MODES.photo).hint;
   }
   document.querySelectorAll('#modeSwitch button').forEach(b => b.addEventListener('click', () => {
     if (state.shooting) return;
@@ -332,11 +341,10 @@
   }
   function flash() { const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
 
-  /* Boomerang: rekam ±1,1 detik (14 bingkai) per foto */
-  const BOOM_N = 14, BOOM_FPS = 12.5;
-  async function recordClip(aspect) {
-    const frames = [], gap = 1000 / BOOM_FPS;
-    for (let k = 0; k < BOOM_N; k++) {
+  /* Rekam klip per foto: Boomerang ±1,1 dtk · Live ±1,6 dtk · GIF ±1 dtk */
+  async function recordClip(aspect, mode) {
+    const M = MODES[mode] || MODES.boomerang, frames = [], gap = 1000 / M.fps;
+    for (let k = 0; k < M.n; k++) {
       const t0 = performance.now();
       frames.push(grab(aspect, 720));
       await sleep(Math.max(0, gap - (performance.now() - t0)));
@@ -355,15 +363,16 @@
     if (state.shooting || !PB.cam.ready) return;
     lockCam(true);
     state.raw = []; state.clips = []; renderThumbs();
-    const L = layout(), boom = state.mode === 'boomerang';
+    const L = layout(), mode = state.mode, boom = isClip(mode);
+    state.clipMode = mode;
     try {
       for (let i = 0; i < L.shots; i++) {
-        $('shotCounter').textContent = L.shots > 1 ? `${boom ? 'Boomerang' : 'Foto'} ${i + 1} dari ${L.shots}` : '';
+        $('shotCounter').textContent = L.shots > 1 ? `${MODES[mode].label} ${i + 1} dari ${L.shots}` : '';
         await countdown(Math.max(1, +S.countdown || 3));
         const still = grab(L.aspect); // foto tajam resolusi penuh (+ filter wajah)
         if (boom) {
           $('recBadge').hidden = false; beep(520, .1, 'triangle');
-          state.clips.push(await recordClip(L.aspect));
+          state.clips.push(await recordClip(L.aspect, mode));
           $('recBadge').hidden = true;
         }
         shutterSound(); flash();
@@ -476,6 +485,7 @@
     show('review');
     selUid = null;
     $('boomBadge').hidden = !state.clips.length;
+    if (state.clips.length) { const M = MODES[state.clipMode] || MODES.boomerang; $('boomLabel').textContent = `${M.icon} ${M.label}`; }
     sizeEditFrame();
     await buildFinal();
     setTab(editTab);
@@ -719,8 +729,9 @@
     stopBoomMini();
     const clip = state.clips[0]; if (!clip) return;
     const c = $('boomMini'), h = 92; c.height = h; c.width = Math.round(h * clip[0].width / clip[0].height);
-    const x = c.getContext('2d'), n = clip.length, seq = pingpong(n), t0 = performance.now();
-    const loop = t => { const f = clip[seq[Math.floor((t - t0) / 66) % seq.length]]; x.drawImage(f, 0, 0, c.width, c.height); if (f._fx) x.drawImage(f._fx, 0, 0, c.width, c.height); boomRaf = requestAnimationFrame(loop); };
+    const live = state.clipMode === 'live', x = c.getContext('2d'), n = clip.length, seq = live ? [...Array(n).keys(), ...Array(8).fill(n - 1)] : pingpong(n), t0 = performance.now();
+    const ms = state.clipMode === 'gif' ? 125 : 80;
+    const loop = t => { const f = clip[seq[Math.floor((t - t0) / ms) % seq.length]]; x.drawImage(f, 0, 0, c.width, c.height); if (f._fx) x.drawImage(f._fx, 0, 0, c.width, c.height); boomRaf = requestAnimationFrame(loop); };
     boomRaf = requestAnimationFrame(loop);
   }
   function stopBoomMini() { if (boomRaf) cancelAnimationFrame(boomRaf); boomRaf = null; }
@@ -780,19 +791,20 @@
     state.exporting = true; selUid = null;
     const myId = ++state.uploadId;
     try {
-      const mob = PB.cam.isMobile, boom = state.clips.length > 0;
+      const mob = PB.cam.isMobile, boom = state.clips.length > 0, M = MODES[state.clipMode] || MODES.boomerang, gif = boom && state.clipMode === 'gif';
       show('result');
       $('screen-result').classList.toggle('on-phone', mob);
       $('resultTitle').textContent = mob ? 'Foto kamu siap!' : 'Scan untuk download';
       $('resultSub').textContent = mob ? 'Simpan langsung ke HP, atau scan QR dari HP lain.' : 'Arahkan kamera HP ke QR code di bawah.';
-      $('btnDownloadLocal').textContent = mob ? (boom ? '⬇ Simpan Foto & Video' : '⬇ Simpan ke HP') : '⬇ Unduh Foto';
+      $('btnDownloadLocal').textContent = mob ? (boom ? `⬇ Simpan Foto & ${gif ? 'GIF' : 'Video'}` : '⬇ Simpan ke HP') : '⬇ Unduh Foto';
+      $('btnDownloadVideo').textContent = gif ? '🎞️ Unduh GIF' : `🎬 Unduh Video ${M.label}`;
       $('btnDownloadLocal').className = 'btn ' + (mob ? 'btn-primary' : 'btn-ghost');
       $('btnFinish').className = 'btn ' + (mob ? 'btn-ghost' : 'btn-primary');
       $('btnDownloadVideo').hidden = true; $('resultVideo').hidden = true; $('resultImg').hidden = false;
       $('autoReset').textContent = '';
       state.videoBlob = null; state.finalBlob = null;
       $('resultImg').removeAttribute('src');
-      setQrState('loading', boom ? 'Membuat video…' : 'Menyiapkan QR…');
+      setQrState('loading', boom ? `Membuat ${gif ? 'GIF' : 'video'}…` : 'Menyiapkan QR…');
       await frame(); await frame();
       const Q = qualityObj(exportQ);
       state.finalCanvas = exportCanvas(outScale());
@@ -803,11 +815,12 @@
       if (boom) {
         $('videoBusy').hidden = false;
         try {
-          state.videoBlob = await makeBoomerang(p => { $('videoBar').style.width = Math.round(p * 100) + '%'; });
+          state.videoBlob = await makeClipMedia(p => { $('videoBar').style.width = Math.round(p * 100) + '%'; });
           if (myId !== state.uploadId) return;
-          const v = $('resultVideo'); v.src = URL.createObjectURL(state.videoBlob); v.hidden = false; $('resultImg').hidden = true; v.play().catch(() => {});
+          if (gif) $('resultImg').src = URL.createObjectURL(state.videoBlob); // GIF tampil langsung (beranimasi)
+          else { const v = $('resultVideo'); v.src = URL.createObjectURL(state.videoBlob); v.hidden = false; $('resultImg').hidden = true; v.play().catch(() => {}); }
           if (!mob) $('btnDownloadVideo').hidden = false;
-        } catch (e) { console.warn(e); toast('Video boomerang gagal dibuat: ' + (e.message || e), 5000); }
+        } catch (e) { console.warn(e); toast(`${M.label} gagal dibuat: ` + (e.message || e), 5000); }
         finally { $('videoBusy').hidden = true; }
       }
       if (myId !== state.uploadId) return;
@@ -816,12 +829,30 @@
     } finally { state.exporting = false; }
   }
 
-  /* Boomerang → video MP4/WebM berulang (maju-mundur) */
-  async function makeBoomerang(onProg) {
+  /* Klip → Boomerang (video maju-mundur) · Live Foto (video maju lalu berhenti di foto) · GIF animasi */
+  async function makeClipMedia(onProg) {
+    const mode = state.clipMode, gif = mode === 'gif';
+    const [cw, ch] = canvasSize(), vs = Math.min(1, (gif ? 720 : 1280) / Math.max(cw, ch));
+    const frames = await makeClipFrames(vs, p => onProg(p * .7));
+    const n = frames.length;
+    if (gif) {
+      $('videoBusyText').textContent = 'Membuat GIF…';
+      return PB.encodeGif(frames, { delay: 125, seq: pingpong(n), onProg: p => onProg(.7 + p * .3) });
+    }
+    if (mode === 'live') {
+      frames.push(exportCanvas(vs)); // bingkai terakhir = foto tajam
+      const seq = [...Array(n).keys(), ...Array(12).fill(n)];
+      $('videoBusyText').textContent = 'Merekam Live Foto…';
+      return recordFrames(frames, 12.5, 2, p => onProg(.7 + p * .3), seq);
+    }
+    $('videoBusyText').textContent = 'Merekam video…';
+    return recordFrames(frames, 15, 3, p => onProg(.7 + p * .3));
+  }
+  async function makeClipFrames(vs, onProg) {
     const L = layout(), bg = bgObj(), fx = effectObj(), n = state.clips[0].length;
     const total = state.clips.length * n + n + 1; let done = 0;
-    const step = async () => { onProg(Math.min(.7, ++done / total * .7)); if (done % 3 === 0) await frame(); };
-    $('videoBusyText').textContent = bg.id !== 'none' ? 'Memasang latar di video…' : 'Membuat video boomerang…';
+    const step = async () => { onProg(Math.min(1, ++done / total)); if (done % 3 === 0) await frame(); };
+    $('videoBusyText').textContent = bg.id !== 'none' ? 'Memasang latar di video…' : `Menyiapkan ${(MODES[state.clipMode] || MODES.boomerang).label}…`;
     const proc = [];
     for (let i = 0; i < state.clips.length; i++) {
       proc[i] = [];
@@ -835,14 +866,12 @@
     }
     $('videoBusyText').textContent = 'Menyusun frame…';
     await PB.fontsReady();
-    const [cw, ch] = canvasSize(), vs = Math.min(1, 1280 / Math.max(cw, ch));
     const frames = [];
     for (let k = 0; k < n; k++) { frames.push(exportCanvas(vs, proc.map(p => p[k]))); await step(); }
     proc.length = 0;
-    $('videoBusyText').textContent = 'Merekam video…';
-    return recordFrames(frames, 15, 3, p => onProg(.7 + p * .3));
+    return frames;
   }
-  async function recordFrames(frames, fps, loops, onProg) {
+  async function recordFrames(frames, fps, loops, onProg, order) {
     const w = frames[0].width & ~1, h = frames[0].height & ~1;
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const x = c.getContext('2d'); x.drawImage(frames[0], 0, 0, w, h);
@@ -854,7 +883,7 @@
     const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     const stopped = new Promise(r => { rec.onstop = r; });
     rec.start(250);
-    const seq = pingpong(frames.length), total = seq.length * loops, t0 = performance.now();
+    const seq = order || pingpong(frames.length), total = seq.length * loops, t0 = performance.now();
     await new Promise(res => {
       const tick = () => {
         const i = Math.floor((performance.now() - t0) / (1000 / fps));
@@ -902,16 +931,18 @@
     myId = myId || ++state.uploadId;
     $('qrNote').textContent = '';
     if (!baseUrl()) { setQrState('error', '<b>QR belum aktif.</b><br>Admin: isi URL server di ⚙ Pengaturan.<br>Sementara, gunakan tombol Cetak / Unduh.'); return; }
-    setQrState('loading', state.videoBlob ? 'Mengunggah foto & video…' : 'Menyiapkan QR…');
+    const gif = state.videoBlob && /gif/.test(state.videoBlob.type);
+    setQrState('loading', state.videoBlob ? `Mengunggah foto & ${gif ? 'GIF' : 'video'}…` : 'Menyiapkan QR…');
     try {
       const payload = { action: 'upload', token: auth && auth.token, key: S.uploadKey, image: await blobToDataUrl(state.finalBlob), layout: state.layout, theme: state.theme };
-      if (state.videoBlob && state.videoBlob.size < 9e6) payload.video = await blobToDataUrl(state.videoBlob);
+      if (state.videoBlob && state.videoBlob.size < 9e6) { payload.video = await blobToDataUrl(state.videoBlob); payload.kind = state.clipMode; }
       const j = await postServer(payload);
       if (myId !== state.uploadId) return;
       if (j.auth === false) throw new Error(j.error);
       drawQr((S.downloadPage || PB.DEFAULTS.downloadPage) + '?id=' + encodeURIComponent(j.id));
       setQrState('qr');
-      $('qrNote').textContent = (payload.video && !j.video ? 'Video tersimpan di perangkat ini saja. ' : '') + (j.retentionDays ? `Foto${j.video ? ' & video' : ''} tersedia selama ${j.retentionDays} hari.` : '');
+      const vw = gif ? 'GIF' : 'video';
+      $('qrNote').textContent = (payload.video && !j.video ? `${gif ? 'GIF' : 'Video'} tersimpan di perangkat ini saja. ` : '') + (j.retentionDays ? `Foto${j.video ? ' & ' + vw : ''} tersedia selama ${j.retentionDays} hari.` : '');
     } catch (e) {
       if (myId !== state.uploadId) return;
       console.error(e);
@@ -930,7 +961,8 @@
   }
 
   const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-  const vidExt = () => (state.videoBlob && /mp4/.test(state.videoBlob.type) ? 'mp4' : 'webm');
+  const vidExt = () => (state.videoBlob && /gif/.test(state.videoBlob.type) ? 'gif' : state.videoBlob && /mp4/.test(state.videoBlob.type) ? 'mp4' : 'webm');
+  const vidName = () => `ELS-${(MODES[state.clipMode] || MODES.boomerang).file || 'Video'}-${stamp()}.${vidExt()}`;
   function saveBlob(blob, name) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
@@ -939,7 +971,7 @@
   $('btnDownloadLocal').addEventListener('click', async () => {
     if (!state.finalBlob) return;
     const files = [new File([state.finalBlob], `ELS-Photobooth-${stamp()}.jpg`, { type: 'image/jpeg' })];
-    if (state.videoBlob && PB.cam.isMobile) files.unshift(new File([state.videoBlob], `ELS-Boomerang-${stamp()}.${vidExt()}`, { type: state.videoBlob.type }));
+    if (state.videoBlob && PB.cam.isMobile) files.unshift(new File([state.videoBlob], vidName(), { type: state.videoBlob.type }));
     // HP: menu bagikan (Simpan Gambar/Video, Story, WhatsApp) bila tersedia
     if (PB.cam.isMobile && navigator.canShare) {
       try {
@@ -948,7 +980,7 @@
     }
     files.forEach((f, i) => setTimeout(() => saveBlob(f, f.name), i * 400));
   });
-  $('btnDownloadVideo').addEventListener('click', () => { if (state.videoBlob) saveBlob(state.videoBlob, `ELS-Boomerang-${stamp()}.${vidExt()}`); });
+  $('btnDownloadVideo').addEventListener('click', () => { if (state.videoBlob) saveBlob(state.videoBlob, vidName()); });
   $('btnFinish').addEventListener('click', () => { state.uploadId++; show('home'); toast('Terima kasih! 🧡'); });
 
   /* ---------- ADMIN ---------- */
