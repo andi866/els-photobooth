@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,800;1,600&family=Caveat:wght@600;700&family=Space+Grotesk:wght@500;700&family=Bebas+Neue&family=Orbitron:wght@600;800&family=Fredoka:wght@600;700&family=Pacifico&family=Great+Vibes&family=Dancing+Script:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;1,500;1,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261219c">
+  <link rel="stylesheet" href="css/style.css?v=20261220c">
 </head>
 <body>
 <div id="app">
@@ -22,12 +22,12 @@
       <div class="home-logo" id="homeLogo"></div>
       <p class="eyebrow" id="homeEyebrow">ELS</p>
       <h1 class="home-title">Photo<span>booth</span></h1>
-      <p class="home-sub">Sambil menunggu, abadikan momenmu di sini.<br>Pilih template, pose, lalu <b>scan QR</b> untuk download — gratis!</p>
+      <p class="home-sub" id="homeSub">Sambil menunggu, abadikan momenmu di sini.<br>Pilih template, pose, lalu <b>scan QR</b> untuk download — gratis!</p>
       <button class="btn btn-hero" id="btnStart">📸 Mulai Foto</button>
       <div class="home-steps">
         <div><b>1</b>Pilih template</div>
         <div><b>2</b>Pose, lalu ganti latar</div>
-        <div><b>3</b>Scan QR & simpan</div>
+        <div id="homeStep3"><b>3</b>Scan QR & simpan</div>
       </div>
     </div>
     <div class="home-preview" id="homePreview"></div>
@@ -50,7 +50,7 @@
     <header class="topbar">
       <button class="btn btn-ghost" id="btnCamBack">← Template</button>
       <h2 id="camTitle">Siap Pose!</h2>
-      <span class="badge">✨ Latar & filter bisa diganti setelah foto</span>
+      <span class="badge cam-badge">✨ Latar & filter diganti setelah foto</span>
     </header>
     <div class="cam-wrap">
       <div class="cam-stage">
@@ -62,7 +62,14 @@
           <div class="demo-note" id="demoNote" hidden>Mode demo — kamera tidak terdeteksi</div>
         </div>
         <div class="thumbs" id="shotThumbs"></div>
-        <button class="btn btn-shutter" id="btnShoot"><span></span>Ambil Foto</button>
+        <div class="cam-controls">
+          <span class="cam-side-spacer"></span>
+          <button class="btn btn-shutter" id="btnShoot"><span></span>Ambil Foto</button>
+          <button class="btn-flip" id="btnFlip" title="Ganti kamera" aria-label="Ganti kamera depan / belakang" hidden>
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 12.5a3 3 0 0 1 5-1.5l.5.5"/><path d="M15 9.5v2h-2"/><path d="M14.5 15a3 3 0 0 1-5 1.5l-.5-.5"/><path d="M9 18.5v-2h2"/></svg>
+            <small id="flipLabel">Belakang</small>
+          </button>
+        </div>
       </div>
     </div>
   </section>
@@ -102,8 +109,8 @@
     <div class="result-wrap">
       <div class="result-img"><img id="resultImg" alt="Foto final"></div>
       <div class="result-panel">
-        <h2>Scan untuk download 📱</h2>
-        <p class="muted">Arahkan kamera HP ke QR code di bawah.</p>
+        <h2 id="resultTitle">Scan untuk download 📱</h2>
+        <p class="muted" id="resultSub">Arahkan kamera HP ke QR code di bawah.</p>
         <div class="qr-box" id="qrBox">
           <div class="qr-loading" id="qrLoading"><div class="spinner"></div><span>Menyiapkan QR…</span></div>
           <canvas id="qrCanvas" hidden></canvas>
@@ -192,16 +199,16 @@
 <video id="video" playsinline muted autoplay></video>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="js/config.js?v=20261219c"></script>
-<script src="js/logo-data.js?v=20261219c"></script>
-<script src="js/backgrounds.js?v=20261219c"></script>
-<script src="js/backgrounds-extra.js?v=20261219c"></script>
-<script src="js/backgrounds-more.js?v=20261219c"></script>
-<script src="js/themes.js?v=20261219c"></script>
-<script src="js/themes-extra.js?v=20261219c"></script>
-<script src="js/themes-more.js?v=20261219c"></script>
-<script src="js/themes-special.js?v=20261219c"></script>
-<script src="js/camera.js?v=20261219c"></script>
-<script src="js/app.js?v=20261219c"></script>
+<script src="js/config.js?v=20261220c"></script>
+<script src="js/logo-data.js?v=20261220c"></script>
+<script src="js/backgrounds.js?v=20261220c"></script>
+<script src="js/backgrounds-extra.js?v=20261220c"></script>
+<script src="js/backgrounds-more.js?v=20261220c"></script>
+<script src="js/themes.js?v=20261220c"></script>
+<script src="js/themes-extra.js?v=20261220c"></script>
+<script src="js/themes-more.js?v=20261220c"></script>
+<script src="js/themes-special.js?v=20261220c"></script>
+<script src="js/camera.js?v=20261220c"></script>
+<script src="js/app.js?v=20261220c"></script>
 </body>
 </html>

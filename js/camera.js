@@ -16,26 +16,40 @@
     catch (e) { return []; }
   }
 
+  /* HP/tablet: bawaan kamera belakang. Laptop/PC: kamera depan (webcam). */
+  const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  cam.isMobile = IS_MOBILE;
+  cam.facing = IS_MOBILE ? 'environment' : 'user';
+  cam.deviceId = '';      // pilihan sesi (tombol ganti kamera di PC)
+  cam.count = 0;          // jumlah kamera terdeteksi
+
   async function start() {
     stop();
     const [w, h] = (S.resolution || '1920x1080').split('x').map(Number);
     const constraints = { audio: false, video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } } };
-    if (S.cameraId) constraints.video.deviceId = { exact: S.cameraId };
-    else constraints.video.facingMode = 'user';
+    const devId = cam.deviceId || (!IS_MOBILE && S.cameraId) || '';
+    if (devId) constraints.video.deviceId = { exact: devId };
+    else constraints.video.facingMode = { ideal: cam.facing };
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('getUserMedia tidak didukung');
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia(constraints); }
       catch (e) {
-        if (S.cameraId && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) {
-          delete constraints.video.deviceId; stream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (e.name === 'OverconstrainedError' || e.name === 'NotFoundError' || e.name === 'NotReadableError') {
+          delete constraints.video.deviceId; delete constraints.video.facingMode;
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
         } else throw e;
       }
       cam.stream = stream; cam.demo = false;
+      const st = stream.getVideoTracks()[0].getSettings ? stream.getVideoTracks()[0].getSettings() : {};
+      if (st.facingMode === 'user' || st.facingMode === 'environment') cam.facing = st.facingMode;
+      cam.activeId = st.deviceId || '';
       video.srcObject = stream;
       await video.play().catch(() => {});
       await waitVideo();
       cam.source = video; cam.srcW = video.videoWidth; cam.srcH = video.videoHeight;
+      cam.count = (await listCameras()).length;
     } catch (e) {
       console.warn('Kamera gagal, pakai mode demo:', e);
       startDemo();
@@ -44,6 +58,20 @@
     cam.ready = true;
     return cam;
   }
+
+  /* Ganti kamera: HP → depan/belakang; PC dengan >1 kamera → kamera berikutnya */
+  async function flip() {
+    if (IS_MOBILE) { cam.facing = cam.facing === 'user' ? 'environment' : 'user'; cam.deviceId = ''; }
+    else {
+      const list = await listCameras();
+      if (list.length < 2) return cam;
+      const i = list.findIndex(d => d.deviceId === cam.activeId);
+      cam.deviceId = list[(i + 1) % list.length].deviceId;
+    }
+    return start();
+  }
+  /* Cermin hanya untuk kamera depan (selfie), tidak untuk kamera belakang */
+  const mirrored = () => !!S.mirror && !(cam.facing === 'environment' && !cam.demo);
 
   function waitVideo() {
     return new Promise(res => {
@@ -81,6 +109,7 @@
 
   /* ---------- Potong sesuai rasio slot ---------- */
   function cropFor(aspect) {
+    if (cam.source === video && video.videoWidth) { cam.srcW = video.videoWidth; cam.srcH = video.videoHeight; }
     const sw0 = cam.srcW, sh0 = cam.srcH;
     let sw = sw0, sh = sw0 / aspect;
     if (sh > sh0) { sh = sh0; sw = sh0 * aspect; }
@@ -88,7 +117,7 @@
   }
   function drawCrop(ctx, crop, w, h) {
     ctx.save();
-    if (S.mirror) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+    if (mirrored()) { ctx.translate(w, 0); ctx.scale(-1, 1); }
     ctx.drawImage(cam.source, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, w, h);
     ctx.restore();
   }
@@ -275,5 +304,5 @@
     return out;
   }
 
-  Object.assign(window.PB, { cam, seg, camera: { start, stop, listCameras, loadSegmenter, renderPreview, capture, maskFor, composite } });
+  Object.assign(window.PB, { cam, seg, camera: { start, stop, flip, listCameras, loadSegmenter, renderPreview, capture, maskFor, composite } });
 })();

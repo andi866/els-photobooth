@@ -95,6 +95,7 @@
     if (!PB.cam.ready) {
       await PB.camera.start();
       if (PB.cam.demo) toast('Kamera tidak terdeteksi — mode demo. Cek izin kamera.', 5000);
+      updateFlip();
     }
   });
   $('btnFullscreen').addEventListener('click', () => {
@@ -203,6 +204,7 @@
     $('shotCounter').textContent = '';
     $('countdown').textContent = '';
     renderThumbs();
+    updateFlip();
     const loop = () => {
       if (PB.cam.ready) PB.camera.renderPreview(pvCtx, pv.width, pv.height, layout().aspect);
       $('demoNote').hidden = !PB.cam.demo;
@@ -211,6 +213,23 @@
     loop();
   }
   function stopPreview() { if (pvRaf) cancelAnimationFrame(pvRaf); pvRaf = null; }
+
+  /* Tombol ganti kamera depan/belakang */
+  function updateFlip() {
+    const c = PB.cam, b = $('btnFlip');
+    b.hidden = c.demo || !(c.isMobile || c.count > 1);
+    $('flipLabel').textContent = c.isMobile ? (c.facing === 'user' ? 'Depan' : 'Belakang') : 'Ganti';
+    b.title = c.isMobile ? (c.facing === 'user' ? 'Sedang kamera depan — ketuk untuk kamera belakang' : 'Sedang kamera belakang — ketuk untuk kamera depan') : 'Ganti kamera';
+  }
+  $('btnFlip').addEventListener('click', async () => {
+    if (state.shooting) return;
+    const b = $('btnFlip'); b.disabled = true;
+    try {
+      await PB.camera.flip();
+      if (PB.cam.demo) toast('Kamera tidak bisa dibuka. Cek izin kamera.', 4000);
+      else if (PB.cam.isMobile) toast(PB.cam.facing === 'user' ? 'Kamera depan 🤳' : 'Kamera belakang 📷', 1500);
+    } finally { b.disabled = false; updateFlip(); requestAnimationFrame(sizePreview); }
+  });
 
   function cloneCanvas(src) { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); return c; }
   function smallCopy(src, h) {
@@ -234,7 +253,7 @@
 
   $('btnShoot').addEventListener('click', async () => {
     if (state.shooting || !PB.cam.ready) return;
-    state.shooting = true; $('btnShoot').disabled = true; $('btnCamBack').disabled = true;
+    state.shooting = true; $('btnShoot').disabled = true; $('btnCamBack').disabled = true; $('btnFlip').disabled = true;
     state.raw = []; renderThumbs();
     const L = layout();
     try {
@@ -254,7 +273,7 @@
       await buildFinal();
       openEditor();
     } finally {
-      state.shooting = false; $('btnShoot').disabled = false; $('btnCamBack').disabled = false;
+      state.shooting = false; $('btnShoot').disabled = false; $('btnCamBack').disabled = false; $('btnFlip').disabled = false;
     }
   });
   $('btnCamBack').addEventListener('click', () => show('template'));
@@ -384,6 +403,14 @@
 
   async function goResult() {
     show('result');
+    // Di HP pelanggan sendiri: tombol utama "Simpan ke HP", QR jadi pilihan kedua
+    const mob = PB.cam.isMobile;
+    $('screen-result').classList.toggle('on-phone', mob);
+    $('resultTitle').textContent = mob ? 'Foto kamu siap! 🎉' : 'Scan untuk download 📱';
+    $('resultSub').textContent = mob ? 'Simpan langsung ke HP, atau scan QR dari HP lain.' : 'Arahkan kamera HP ke QR code di bawah.';
+    $('btnDownloadLocal').textContent = mob ? '⬇ Simpan ke HP' : '⬇ Unduh di sini';
+    $('btnDownloadLocal').className = 'btn ' + (mob ? 'btn-primary' : 'btn-ghost');
+    $('btnFinish').className = 'btn ' + (mob ? 'btn-ghost' : 'btn-primary');
     $('resultImg').src = $('reviewImg').src;
     $('printImg').src = $('reviewImg').src;
     state.finalBlob = await new Promise(r => state.finalCanvas.toBlob(r, 'image/jpeg', .93));
@@ -458,10 +485,18 @@
   }
 
   $('btnPrint').addEventListener('click', () => window.print());
-  $('btnDownloadLocal').addEventListener('click', () => {
+  $('btnDownloadLocal').addEventListener('click', async () => {
     if (!state.finalBlob) return;
+    const name = `ELS-Photobooth-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`;
+    // HP: pakai menu bagikan (Simpan Gambar / Story / WhatsApp) bila tersedia
+    if (PB.cam.isMobile && navigator.canShare) {
+      try {
+        const f = new File([state.finalBlob], name, { type: 'image/jpeg' });
+        if (navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Foto Photobooth ELS.ID' }); return; }
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
     const a = document.createElement('a'); a.href = URL.createObjectURL(state.finalBlob);
-    a.download = `ELS-Photobooth-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`;
+    a.download = name;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   });
   $('btnFinish').addEventListener('click', () => { state.uploadId++; show('home'); toast('Terima kasih! 🧡'); });
@@ -568,6 +603,10 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
 
   async function init() {
+    if (PB.cam.isMobile) { // dibuka di HP pelanggan sendiri
+      $('homeSub').innerHTML = 'Abadikan momenmu di ELS.ID.<br>Pilih template, pose, lalu <b>simpan ke HP</b> — gratis!';
+      $('homeStep3').innerHTML = '<b>3</b>Simpan ke HP & share';
+    }
     await loadLogo();
     refreshHomeBrand();
     await PB.fontsReady();

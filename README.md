@@ -10,6 +10,8 @@ dengan template modern dan latar virtual, lalu **scan QR code** untuk mengunduh 
 - **Latar virtual dengan AI** (MediaPipe Selfie Multiclass, di browser; tepi disempurnakan guided filter + light wrap + bayangan lembut) — **46 latar**: Studio, Estetik (kafe, perpustakaan, galaksi, marmer, holografik, sakura, dll.), Teknologi (toko gadget, ruang server, matrix, dll.), Hari Spesial (Hari Ibu, Lentera Ramadan, Merah Putih, Kembang Api, dll.), Kota & Alam (pantai, gunung, taman bunga, kota malam) — plus **latar kustom** dari admin
 - **8 filter**: Normal, Cerah, Hitam Putih, Hangat, Sejuk, Vintage, Dramatis, Lembut
 - Kamera menampilkan gambar asli yang tajam; **latar, frame & filter dipilih SETELAH foto** di layar editor (tab Latar / Frame / Filter) tanpa foto ulang
+- **Kamera depan/belakang**: tombol ganti kamera di layar foto; di HP otomatis kamera belakang (cermin hanya untuk kamera depan); di PC dengan >1 kamera tombol berganti ke kamera berikutnya
+- **Tampilan HP & desktop**: tata letak responsif; di HP layar hasil menampilkan tombol **Simpan ke HP** (menu bagikan) di atas QR
 - **Logo resmi ELS.ID** dipakai bawaan di semua template (warna otomatis: oranye asli / putih / emas sesuai tema); bisa diganti di ⚙
 - **QR download**: foto diunggah ke Google Drive lewat Apps Script; QR membuka halaman download yang ramah HP
 - Cetak (ukuran 4×6 inci), unduh langsung di perangkat kiosk
