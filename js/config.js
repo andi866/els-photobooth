@@ -13,7 +13,9 @@
     footer: 'Terima kasih sudah berkunjung!',
     hashtag: '#MomenDiELS',
     cameraId: '',
-    resolution: '1920x1080',
+    resolution: 'max',     // 'max' = resolusi tertinggi yang didukung kamera
+    quality: 'cam',        // 'cam' = hasil setajam kamera, 'std' = 1200×1800
+    mode: 'photo',         // 'photo' | 'boomerang'
     countdown: 3,
     resetSeconds: 90,
     mirror: true,
@@ -29,6 +31,8 @@
   }
   const settings = load();
   if (!settings.gasUrl) settings.gasUrl = DEFAULT_GAS_URL;
+  // v6: pakai resolusi maksimal kamera (pengaturan lama 1920×1080 dinaikkan sekali)
+  if ((settings.ver || 0) < 6) { if (settings.resolution === '1920x1080') settings.resolution = 'max'; settings.ver = 6; }
 
   /* Link setup sekali pakai: #kunci=XXXX → simpan kunci lalu hapus dari alamat */
   let keyFromLink = false;

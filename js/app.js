@@ -1,16 +1,21 @@
-/* Alur aplikasi photobooth: Home → Template → Kamera → Review → QR */
+/* Alur aplikasi photobooth v6: Home → Frame → Kamera (Foto/Boomerang) → Editor (Frame/Latar/Efek/Stiker/Filter) → QR */
 (function () {
   const S = PB.settings;
   const $ = id => document.getElementById(id);
-  const state = { screen: 'home', layout: 'strip4', theme: 'korea', bg: 'none', filter: 'normal',
-    raw: [], shots: [], shooting: false, finalCanvas: null, finalBlob: null, uploadId: 0 };
+  const state = { screen: 'home', layout: 'strip4', theme: 'korea', bg: 'none', filter: 'normal', effect: 'none',
+    mode: S.mode === 'boomerang' ? 'boomerang' : 'photo',
+    raw: [], comp: [], shots: [], clips: [], stickers: [], shooting: false,
+    finalCanvas: null, finalBlob: null, videoBlob: null, uploadId: 0 };
   let backgrounds = PB.BACKGROUNDS.slice();
   let logoImg = null;
 
   const layout = () => PB.LAYOUTS.find(l => l.id === state.layout);
   const bgObj = () => backgrounds.find(b => b.id === state.bg) || backgrounds[0];
   const filterObj = () => PB.FILTERS.find(f => f.id === state.filter) || PB.FILTERS[0];
+  const EFFECTS = () => (PB.EFFECTS && PB.EFFECTS.length ? PB.EFFECTS : [{ id: 'none', name: 'Tanpa Efek', apply: c => c }]);
+  const effectObj = () => EFFECTS().find(e => e.id === state.effect) || EFFECTS()[0];
   const texts = () => ({ brand: S.brand, title: S.title, footer: S.footer, hashtag: S.hashtag, logo: logoImg });
+  const canvasSize = () => { const L = layout(); return [L.cw || 1200, L.ch || 1800]; };
 
   /* ---------- util ---------- */
   let toastT;
@@ -19,6 +24,7 @@
     clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms || 3000);
   }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const frame = () => new Promise(r => requestAnimationFrame(() => r()));
 
   let audioCtx;
   function beep(freq, dur, type) {
@@ -41,17 +47,24 @@
       s.buffer = buf; s.connect(g).connect(audioCtx.destination); s.start();
     } catch (e) { /* abaikan */ }
   }
+  function cloneCanvas(src) { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); return c; }
+  function smallCopy(src, h) {
+    const c = document.createElement('canvas'); c.height = h; c.width = Math.max(1, Math.round(h * src.width / src.height));
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height); return c;
+  }
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
   /* ---------- navigasi ---------- */
   function show(name) {
     document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-' + name));
     state.screen = name;
     if (name === 'camera') startPreview(); else stopPreview();
+    if (name === 'review') startBoomMini(); else stopBoomMini();
     if (name === 'home') {
-      clearResultTimer(); state.shots = [];
+      clearResultTimer(); state.shots = []; state.clips = []; state.stickers = [];
+      const v = $('resultVideo'); v.pause(); v.removeAttribute('src');
       const sp = seasonal(); if (sp && state.theme !== sp.id) { state.theme = sp.id; buildTemplateGrid(); } // pelanggan berikutnya langsung melihat tema hari spesial
-      startHomeRotation();
-    } else stopHomeRotation();
+    }
     resetIdle();
   }
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
@@ -61,28 +74,31 @@
   function resetIdle() {
     clearTimeout(idleT);
     if (['template', 'camera', 'review'].includes(state.screen)) {
-      idleT = setTimeout(() => { if (!state.shooting) { show('home'); } }, 150000);
+      idleT = setTimeout(() => { if (!state.shooting) show('home'); }, 180000);
     }
   }
   document.addEventListener('pointerdown', resetIdle, true);
 
-  /* ---------- HOME ---------- */
-  let homeTimer, homeIdx = 0;
-  const homeDemo = [['strip4', 'korea'], ['story4', 'doodle'], ['heart', 'coquette'], ['strip4', 'y2k'], ['grid', 'scrapbook'], ['story', 'noir'], ['heart', 'love'], ['strip', 'neon'], ['single', 'els-orange']];
-  function startHomeRotation() {
-    stopHomeRotation();
-    const box = $('homePreview');
-    const step = () => {
-      const sp = seasonal(), demo = sp ? [['single', sp.id]].concat(homeDemo) : homeDemo;
-      const [l, t] = demo[homeIdx++ % demo.length];
-      const c = PB.compose(document.createElement('canvas'), { layout: l, theme: t, texts: texts(), scale: .3 });
-      c.style.opacity = 0; box.appendChild(c);
-      requestAnimationFrame(() => requestAnimationFrame(() => { c.style.opacity = 1; }));
-      while (box.children.length > 2) box.removeChild(box.firstChild);
-    };
-    step(); homeTimer = setInterval(step, 3500);
+  /* ---------- HOME: pita frame berjalan ---------- */
+  function buildMarquee() {
+    const sp = seasonal();
+    const pick = [];
+    const add = (l, t) => { if (PB.THEMES.find(x => x.id === t) && !pick.find(p => p[1] === t)) pick.push([l, t]); };
+    if (sp) add('strip4', sp.id);
+    PB.THEMES.filter(t => /^t-/.test(t.id)).slice(0, 6).forEach((t, i) => add(['story', 'strip4', 'single', 'grid', 'story4', 'polaroid'][i % 6], t.id));
+    [['strip4', 'korea'], ['story4', 'doodle'], ['heart', 'coquette'], ['strip4', 'y2k'], ['grid', 'scrapbook'], ['story', 'noir'], ['single', 'els-orange'],
+      ['strip', 'neon'], ['polaroid', 'film'], ['strip4', 'party'], ['story', 'tech'], ['heart', 'love']].forEach(([l, t]) => add(l, t));
+    const half = Math.ceil(pick.length / 2);
+    [[$('mqRow1'), pick.slice(0, half)], [$('mqRow2'), pick.slice(half)]].forEach(([row, items]) => {
+      row.innerHTML = '';
+      const a = items.map(() => document.createElement('canvas')), b = items.map(() => document.createElement('canvas'));
+      a.concat(b).forEach(c => row.appendChild(c));
+      renderLazy('mq' + row.id, items.map(([l, t], i) => () => {
+        PB.compose(a[i], { layout: l, theme: t, texts: texts(), scale: .16 });
+        b[i].width = a[i].width; b[i].height = a[i].height; b[i].getContext('2d').drawImage(a[i], 0, 0);
+      }));
+    });
   }
-  function stopHomeRotation() { clearInterval(homeTimer); }
   function refreshHomeBrand() {
     const src = S.logo || PB.DEFAULT_LOGO;
     $('homeEyebrow').textContent = src ? '' : (S.brand || '');
@@ -102,7 +118,23 @@
     if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
   });
 
-  /* ---------- TEMPLATE ---------- */
+  /* ---------- PASANG APLIKASI (PWA) ---------- */
+  const standalone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
+  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let installEvt = null;
+  if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (!standalone()) $('btnInstall').hidden = false; });
+  window.addEventListener('appinstalled', () => { $('btnInstall').hidden = true; toast('Aplikasi terpasang ✓ Buka dari layar utama / desktop', 5000); });
+  if (isIOS && !standalone()) $('btnInstall').hidden = false;
+  $('btnInstall').addEventListener('click', async () => {
+    if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); if (r && r.outcome === 'accepted') $('btnInstall').hidden = true; installEvt = null; return; }
+    $('installSteps').innerHTML = isIOS
+      ? '<ol><li>Ketuk tombol <b>Bagikan</b> <span style="font-size:18px">⬆︎</span> di Safari.</li><li>Pilih <b>Tambahkan ke Layar Utama</b>.</li><li>Buka <b>ELS Booth</b> dari layar utama — tampil penuh tanpa browser.</li></ol>'
+      : '<ol><li>Buka menu browser <b>⋮</b> (Chrome/Edge).</li><li>Pilih <b>Instal aplikasi</b> / <b>Tambahkan ke layar utama</b>.</li><li>Buka <b>ELS Booth</b> dari layar utama / desktop — tampil penuh tanpa bilah browser.</li></ol>';
+    $('installModal').hidden = false;
+  });
+
+  /* ---------- PILIH FRAME ---------- */
   function buildLayoutTabs() {
     $('layoutTabs').innerHTML = '';
     PB.LAYOUTS.forEach(l => {
@@ -110,11 +142,11 @@
       b.className = 'layout-tab' + (l.id === state.layout ? ' active' : '');
       const [cols, rows] = l.icon;
       b.innerHTML = `<span class="ico" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)">${'<i></i>'.repeat(cols * rows)}</span><span>${l.name}<small>${l.desc}</small></span>`;
-      b.onclick = () => { state.layout = l.id; buildLayoutTabs(); buildTemplateGrid(); };
+      b.onclick = () => { state.layout = l.id; buildLayoutTabs(); buildTemplateGrid(); b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); };
       $('layoutTabs').appendChild(b);
     });
   }
-  const TPL_CATS = [['all', 'Semua'], ['spesial', '🎉 Hari Spesial'], ['tren', 'Tren & Lucu'], ['tech', 'Teknologi / IT'], ['elegan', 'Elegan & Minimal'], ['seru', 'Seru & Warna']];
+  const TPL_CATS = [['all', 'Semua'], ['spesial', '🎉 Hari Spesial'], ['judul', '✍️ Judul Kekinian'], ['tren', 'Tren & Lucu'], ['tech', 'Teknologi / IT'], ['elegan', 'Elegan & Minimal'], ['seru', 'Seru & Warna']];
   const BG_CATS = [['all', 'Semua'], ['studio', 'Studio'], ['estetik', 'Estetik'], ['tech', 'Teknologi'], ['spesial', 'Hari Spesial'], ['kota', 'Kota & Alam'], ['custom', 'Kustom']];
   const catOf = c => (c === 'tahunbaru' ? 'spesial' : c);
   /* Template musiman (mis. Hari Ibu 10–24 Des) tampil paling depan & bertanda */
@@ -128,10 +160,11 @@
     return list.filter(inSeason).concat(list.filter(t => !inSeason(t)));
   }
   const seasonal = () => PB.THEMES.find(inSeason);
-  let tplCat = 'all', reviewCat = 'all', bgCat = 'all';
+  const themeName = id => (PB.THEMES.find(t => t.id === id) || {}).name || '';
+  let tplCat = 'all', reviewCat = 'all', bgCat = 'all', stkCat = 'lucu';
 
-  function buildCats(boxId, cats, current, onPick) {
-    const box = $(boxId); box.innerHTML = '';
+  function buildCats(box, cats, current, onPick) {
+    box.innerHTML = '';
     cats.forEach(([id, name]) => {
       const b = document.createElement('button'); b.className = 'cat' + (id === current ? ' active' : ''); b.textContent = name;
       b.onclick = () => onPick(id); box.appendChild(b);
@@ -144,7 +177,7 @@
     const step = () => {
       if (my !== lazyJobs[key]) return;
       const t0 = performance.now();
-      while (i < jobs.length && performance.now() - t0 < 24) jobs[i++]();
+      while (i < jobs.length && performance.now() - t0 < 24) { try { jobs[i++](); } catch (e) { console.warn(e); } }
       if (i < jobs.length) setTimeout(step, 0);
     };
     setTimeout(step, 0);
@@ -153,32 +186,31 @@
   function templateThumb(layoutId, themeId) {
     const k = layoutId + '|' + themeId;
     if (!thumbCache.has(k)) thumbCache.set(k, PB.compose(document.createElement('canvas'), { layout: layoutId, theme: themeId, texts: texts(), scale: .2 }));
-    const src = thumbCache.get(k), c = document.createElement('canvas');
-    c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); return c;
+    return cloneCanvas(thumbCache.get(k));
   }
 
   function buildTemplateGrid() {
-    buildCats('tplCats', TPL_CATS, tplCat, id => { tplCat = id; buildTemplateGrid(); });
+    buildCats($('tplCats'), TPL_CATS, tplCat, id => { tplCat = id; buildTemplateGrid(); });
     const grid = $('templateGrid'); grid.innerHTML = '';
-    const jobs = [];
+    const jobs = [], [cw, ch] = canvasSize();
     themeList(tplCat).forEach(t => {
       const card = document.createElement('button');
       card.className = 'tpl-card' + (t.id === state.theme ? ' active' : '') + (inSeason(t) ? ' season' : '');
-      const holder = document.createElement('div'); holder.className = 'thumb-holder';
-      holder.style.aspectRatio = (layout().cw || 1200) + '/' + (layout().ch || 1800);
+      const holder = document.createElement('div'); holder.className = 'thumb-holder'; holder.style.aspectRatio = cw + '/' + ch;
       card.appendChild(holder);
       const sp = document.createElement('span'); sp.textContent = t.name; card.appendChild(sp);
       card.onclick = () => {
-        state.theme = t.id;
+        state.theme = t.id; $('tplPicked').textContent = t.name;
         grid.querySelectorAll('.tpl-card').forEach(c => c.classList.remove('active')); card.classList.add('active');
       };
       card.ondblclick = () => goCamera();
       grid.appendChild(card);
       jobs.push(() => holder.appendChild(templateThumb(state.layout, t.id)));
     });
+    $('tplPicked').textContent = `${themeName(state.theme)} · ${layout().name}`;
     renderLazy('tpl', jobs);
   }
-  function goCamera() { state.raw = []; state.shots = []; state.bg = 'none'; state.filter = 'normal'; show('camera'); }
+  function goCamera() { state.raw = []; state.shots = []; state.clips = []; state.bg = 'none'; state.filter = 'normal'; state.effect = 'none'; state.stickers = []; show('camera'); }
   $('btnToCamera').addEventListener('click', goCamera);
 
   /* ---------- KAMERA ---------- */
@@ -186,25 +218,27 @@
   let pvRaf = null;
 
   function sizePreview() {
-    const L = layout(), box = $('previewBox'), stage = box.parentElement;
-    const availW = stage.clientWidth - 32, availH = stage.clientHeight - 170;
+    const L = layout(), box = $('previewBox'), stage = $('camStage'), cs = getComputedStyle(stage);
+    const availW = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const availH = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     let w = availW, h = w / L.aspect;
     if (h > availH) { h = availH; w = h * L.aspect; }
-    box.style.width = Math.max(200, w) + 'px'; box.style.height = Math.max(200 / L.aspect, h) + 'px';
-    const iw = Math.min(1280, Math.round(Math.max(200, w) * (window.devicePixelRatio > 1 ? 1.5 : 1)));
+    w = Math.max(160, w); h = Math.max(160 / L.aspect, h);
+    box.style.width = w + 'px'; box.style.height = h + 'px';
+    const iw = Math.min(1600, Math.round(w * Math.min(2, window.devicePixelRatio || 1)));
     pv.width = iw; pv.height = Math.round(iw / L.aspect);
   }
   window.addEventListener('resize', () => { if (state.screen === 'camera') sizePreview(); });
+  // ukuran area editor berubah (isi baki menu bawah, rotasi HP) → sesuaikan ukuran foto
+  if (window.ResizeObserver) new ResizeObserver(() => { if (state.screen === 'review') sizeEditFrame(); }).observe($('editStage'));
+  else window.addEventListener('resize', () => { if (state.screen === 'review') sizeEditFrame(); });
 
   function startPreview() {
     stopPreview();
     requestAnimationFrame(sizePreview);
-    const th = PB.THEMES.find(t => t.id === state.theme);
-    $('camTitle').textContent = `${layout().name} · ${th ? th.name : ''}`;
-    $('shotCounter').textContent = '';
-    $('countdown').textContent = '';
-    renderThumbs();
-    updateFlip();
+    $('camTitle').textContent = `${layout().name} · ${themeName(state.theme)}`;
+    $('shotCounter').textContent = ''; $('countdown').textContent = ''; $('recBadge').hidden = true;
+    renderThumbs(); updateFlip(); updateMode(); updateTimer();
     const loop = () => {
       if (PB.cam.ready) PB.camera.renderPreview(pvCtx, pv.width, pv.height, layout().aspect);
       $('demoNote').hidden = !PB.cam.demo;
@@ -213,6 +247,25 @@
     loop();
   }
   function stopPreview() { if (pvRaf) cancelAnimationFrame(pvRaf); pvRaf = null; }
+
+  /* Mode Foto / Boomerang */
+  function updateMode() {
+    document.querySelectorAll('#modeSwitch button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+    $('btnShoot').classList.toggle('boom', state.mode === 'boomerang');
+    $('camHint').textContent = state.mode === 'boomerang'
+      ? '🔁 Boomerang: tiap foto merekam ±1 detik gerakan — goyang, lompat, lempar rambut!'
+      : 'Latar, efek & stiker bisa ditambah setelah foto ✨';
+  }
+  document.querySelectorAll('#modeSwitch button').forEach(b => b.addEventListener('click', () => {
+    if (state.shooting) return;
+    state.mode = b.dataset.mode; S.mode = state.mode; PB.saveSettings(); updateMode();
+  }));
+  /* Hitung mundur cepat: 3 → 5 → 10 detik */
+  function updateTimer() { $('timerLabel').textContent = (Math.max(1, +S.countdown || 3)) + 's'; }
+  $('btnTimer').addEventListener('click', () => {
+    const opts = [3, 5, 10], cur = +S.countdown || 3;
+    S.countdown = opts[(opts.indexOf(cur) + 1) % opts.length] || 3; PB.saveSettings(); updateTimer();
+  });
 
   /* Tombol ganti kamera depan/belakang */
   function updateFlip() {
@@ -231,14 +284,9 @@
     } finally { b.disabled = false; updateFlip(); requestAnimationFrame(sizePreview); }
   });
 
-  function cloneCanvas(src) { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); return c; }
-  function smallCopy(src, h) {
-    const c = document.createElement('canvas'); c.height = h; c.width = Math.round(h * src.width / src.height);
-    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c;
-  }
   function renderThumbs() {
     const t = $('shotThumbs'); t.innerHTML = '';
-    (state.raw || []).forEach(s => t.appendChild(smallCopy(s, 108)));
+    (state.raw || []).forEach(s => t.appendChild(smallCopy(s, 100)));
   }
 
   async function countdown(n) {
@@ -250,58 +298,151 @@
     }
     el.textContent = ''; el.classList.remove('tick');
   }
+  function flash() { const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
+
+  /* Boomerang: rekam ±1,1 detik (14 bingkai) per foto */
+  const BOOM_N = 14, BOOM_FPS = 12.5;
+  async function recordClip(aspect) {
+    const frames = [], gap = 1000 / BOOM_FPS;
+    for (let k = 0; k < BOOM_N; k++) {
+      const t0 = performance.now();
+      frames.push(PB.camera.capture(aspect, 720));
+      await sleep(Math.max(0, gap - (performance.now() - t0)));
+    }
+    return frames;
+  }
+
+  function lockCam(on) {
+    state.shooting = on;
+    ['btnShoot', 'btnCamBack', 'btnFlip', 'btnTimer'].forEach(id => { $(id).disabled = on; });
+    document.querySelectorAll('#modeSwitch button').forEach(b => { b.disabled = on; });
+  }
 
   $('btnShoot').addEventListener('click', async () => {
     if (state.shooting || !PB.cam.ready) return;
-    state.shooting = true; $('btnShoot').disabled = true; $('btnCamBack').disabled = true; $('btnFlip').disabled = true;
-    state.raw = []; renderThumbs();
-    const L = layout();
+    lockCam(true);
+    state.raw = []; state.clips = []; renderThumbs();
+    const L = layout(), boom = state.mode === 'boomerang';
     try {
       for (let i = 0; i < L.shots; i++) {
-        $('shotCounter').textContent = L.shots > 1 ? `Foto ${i + 1} dari ${L.shots}` : '';
+        $('shotCounter').textContent = L.shots > 1 ? `${boom ? 'Boomerang' : 'Foto'} ${i + 1} dari ${L.shots}` : '';
         await countdown(Math.max(1, +S.countdown || 3));
-        const shot = PB.camera.capture(L.aspect);
-        shutterSound();
-        const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-        state.raw.push(shot); renderThumbs();
-        if (i < L.shots - 1) await sleep(1300);
+        const still = PB.camera.capture(L.aspect); // foto tajam resolusi penuh
+        if (boom) {
+          $('recBadge').hidden = false; beep(520, .1, 'triangle');
+          state.clips.push(await recordClip(L.aspect));
+          $('recBadge').hidden = true;
+        }
+        shutterSound(); flash();
+        state.raw.push(still); renderThumbs();
+        if (i < L.shots - 1) await sleep(1100);
       }
-      await sleep(400);
-      state.bg = 'none'; state.filter = 'normal'; state.shots = state.raw.slice();
+      $('shotCounter').textContent = '';
+      await sleep(350);
+      state.bg = 'none'; state.filter = 'normal'; state.effect = 'none'; state.stickers = [];
+      state.comp = state.raw.slice(); state.shots = state.raw.slice();
       // siapkan masker orang di belakang layar agar ganti latar terasa cepat
       state.raw.forEach(p => PB.camera.maskFor(p).catch(() => {}));
-      await buildFinal();
       openEditor();
-    } finally {
-      state.shooting = false; $('btnShoot').disabled = false; $('btnCamBack').disabled = false; $('btnFlip').disabled = false;
-    }
+    } finally { lockCam(false); }
   });
   $('btnCamBack').addEventListener('click', () => show('template'));
 
-  /* ---------- REVIEW / EDITOR ---------- */
+  /* ---------- EDITOR ---------- */
   let editTab = 'bg';
-  function openEditor() {
+  async function openEditor() {
     show('review');
+    selUid = null;
+    $('boomBadge').hidden = !state.clips.length;
+    sizeEditFrame();
+    await buildFinal();
     setTab(editTab);
-    buildBgGrid(); buildFilterGrid();
+  }
+  function sizeEditFrame() {
+    const [cw, ch] = canvasSize(), st = $('editStage'), fr = $('editFrame'), cs = getComputedStyle(st);
+    const aw = st.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const ah = st.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    let w = aw, h = w * ch / cw;
+    if (h > ah) { h = ah; w = h * cw / ch; }
+    fr.style.width = Math.max(60, w) + 'px'; fr.style.height = Math.max(90, h) + 'px';
+    renderStickers();
   }
   function setTab(tab) {
     editTab = tab;
     document.querySelectorAll('#editTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    document.querySelectorAll('.tab-pane').forEach(p => { p.hidden = p.dataset.pane !== tab; });
-    if (tab === 'tpl') buildReviewTemplates();
+    fillTray();
+    if (tab !== 'stk' && selUid !== null) { selUid = null; renderStickers(); }
   }
   document.querySelectorAll('#editTabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
-  function busy(on) { $('reviewBusy').hidden = !on; }
+  function busy(on, text) { $('reviewBusy').hidden = !on; if (text) $('reviewBusy').querySelector('span').textContent = text; }
+
+  function trayItem(cls, label, active, onClick) {
+    const b = document.createElement('button'); b.className = 'item ' + cls + (active ? ' active' : '');
+    const sp = document.createElement('span'); sp.textContent = label; b.appendChild(sp);
+    b.onclick = () => { $('trayItems').querySelectorAll('.item').forEach(x => x.classList.remove('active')); b.classList.add('active'); onClick(b); };
+    return b;
+  }
+  function fillTray() {
+    const row = $('trayItems'), cats = $('trayCats'), hint = $('trayHint');
+    row.innerHTML = ''; cats.innerHTML = ''; hint.hidden = true; row.scrollLeft = 0;
+    const jobs = [], tab = editTab;
+    if (tab === 'tpl') {
+      buildCats(cats, TPL_CATS, reviewCat, id => { reviewCat = id; fillTray(); });
+      const [cw, ch] = canvasSize(), sc = 130 / ch;
+      themeList(reviewCat).forEach(t => {
+        const b = trayItem('', t.name, t.id === state.theme, async () => { state.theme = t.id; await buildFinal(); });
+        const h = document.createElement('div'); h.className = 'thumb-holder'; h.style.aspectRatio = cw + '/' + ch;
+        b.insertBefore(h, b.firstChild); row.appendChild(b);
+        jobs.push(() => h.appendChild(PB.compose(document.createElement('canvas'), { layout: state.layout, theme: t.id, photos: state.shots.map(p => smallFor(p)), filter: filterObj().css, texts: texts(), scale: sc })));
+      });
+    } else if (tab === 'bg') {
+      buildCats(cats, BG_CATS, bgCat, id => { bgCat = id; fillTray(); });
+      backgrounds.filter(bg => { const c = bgCategory(bg); return c === 'basic' || bgCat === 'all' || c === bgCat; }).forEach(bg => {
+        const b = trayItem('sq', bg.name, bg.id === state.bg, async () => { state.bg = bg.id; await refresh(); });
+        row.appendChild(b); jobs.push(() => b.insertBefore(bgThumb(bg), b.firstChild));
+      });
+    } else if (tab === 'fx') {
+      const sample = state.comp[0] && smallCopy(state.comp[0], 160);
+      EFFECTS().forEach(fx => {
+        const b = trayItem('sq', fx.name, fx.id === state.effect, async () => { state.effect = fx.id; await applyFx(); });
+        row.appendChild(b);
+        jobs.push(() => { let c = sample ? fx.apply(cloneCanvas(sample), 0) : document.createElement('canvas'); c = squareThumb(c); b.insertBefore(c, b.firstChild); });
+      });
+    } else if (tab === 'stk') {
+      if (!PB.STICKERS) { hint.hidden = false; hint.textContent = 'Stiker belum tersedia.'; return; }
+      buildCats(cats, PB.STICKER_CATS || [], stkCat, id => { stkCat = id; fillTray(); });
+      hint.hidden = false;
+      hint.textContent = innerWidth < 640 ? 'Ketuk untuk menambah · geser · cubit 2 jari / ⤢ ubah ukuran · ✕ hapus'
+        : 'Ketuk stiker untuk menambah • geser untuk memindah • tarik ⤢ (atau cubit 2 jari / roda mouse) untuk ukuran & putar • ✕ hapus';
+      PB.STICKERS.filter(s => s.cat === stkCat).forEach(st => {
+        const b = trayItem('stk-item', st.name, false, () => { addSticker(st.id); b.classList.remove('active'); });
+        row.appendChild(b); jobs.push(() => b.insertBefore(cloneCanvas(PB.stickerCanvas(st.id, 120)), b.firstChild));
+      });
+    } else if (tab === 'filter') {
+      const sample = state.shots[0] && smallCopy(state.shots[0], 160);
+      PB.FILTERS.forEach(f => {
+        const b = trayItem('sq', f.name, f.id === state.filter, async () => { state.filter = f.id; await buildFinal(); });
+        row.appendChild(b);
+        jobs.push(() => { const c = sample ? squareThumb(cloneCanvas(sample)) : document.createElement('canvas'); if (f.css !== 'none') c.style.filter = f.css; b.insertBefore(c, b.firstChild); });
+      });
+    }
+    renderLazy('tray', jobs);
+  }
+  /* salinan kecil foto untuk thumbnail frame (cepat) */
+  const smallFor = p => p._small || (p._small = smallCopy(p, 220));
+  function squareThumb(src) {
+    const c = document.createElement('canvas'); c.width = c.height = 140; const x = c.getContext('2d'), s = Math.min(src.width, src.height) || 1;
+    if (src.width) x.drawImage(src, (src.width - s) / 2, (src.height - s) / 2, s, s, 0, 0, 140, 140); return c;
+  }
 
   function bgThumb(bg) {
     if (bg.id === 'none' || bg.id === 'blur') {
-      const c = document.createElement('canvas'); c.width = c.height = 120; const x = c.getContext('2d');
-      const gr = x.createLinearGradient(0, 0, 120, 120);
-      gr.addColorStop(0, bg.id === 'none' ? '#cfc6be' : '#a5b4fc'); gr.addColorStop(1, bg.id === 'none' ? '#8f8379' : '#6366f1');
-      x.fillStyle = gr; x.fillRect(0, 0, 120, 120);
-      x.fillStyle = '#fff'; x.font = '44px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillText(bg.id === 'none' ? '📷' : '💧', 60, 52);
+      const c = document.createElement('canvas'); c.width = c.height = 140; const x = c.getContext('2d');
+      const gr = x.createLinearGradient(0, 0, 140, 140);
+      gr.addColorStop(0, bg.id === 'none' ? '#5b5260' : '#a5b4fc'); gr.addColorStop(1, bg.id === 'none' ? '#2c2631' : '#6366f1');
+      x.fillStyle = gr; x.fillRect(0, 0, 140, 140);
+      x.fillStyle = '#fff'; x.font = '50px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(bg.id === 'none' ? '📷' : '💧', 70, 66);
       return c;
     }
     return cloneCanvas(PB.getBackgroundCanvas(bg, 160, 160));
@@ -312,110 +453,248 @@
     return ({ 'studio-orange': 'studio', 'studio-white': 'studio', 'studio-dark': 'studio', bokeh: 'estetik', synth: 'estetik',
       sunset: 'kota', pastel: 'estetik', aurora: 'kota', tech: 'tech', snow: 'spesial' })[bg.id] || 'basic';
   }
-  function buildBgGrid() {
-    buildCats('bgCats', BG_CATS, bgCat, id => { bgCat = id; buildBgGrid(); });
-    const g = $('bgGrid'); g.innerHTML = '';
-    const jobs = [];
-    backgrounds.filter(bg => { const c = bgCategory(bg); return c === 'basic' || bgCat === 'all' || c === bgCat; }).forEach(bg => {
-      const b = document.createElement('button');
-      b.className = 'bg-chip' + (bg.id === state.bg ? ' active' : '');
-      const sp = document.createElement('span'); sp.textContent = bg.name; b.appendChild(sp);
-      jobs.push(() => b.insertBefore(bgThumb(bg), sp));
-      b.onclick = async () => {
-        state.bg = bg.id; g.querySelectorAll('.bg-chip').forEach(c => c.classList.remove('active')); b.classList.add('active');
-        await refresh();
-      };
-      g.appendChild(b);
-    });
-    renderLazy('bg', jobs);
-  }
-  function markBg() { $('bgGrid').querySelectorAll('.bg-chip').forEach(c => c.classList.toggle('active', c.textContent === bgObj().name)); }
 
-  function buildFilterGrid() {
-    const r = $('filterRow'); r.innerHTML = '';
-    const sample = state.shots[0];
-    PB.FILTERS.forEach(f => {
-      const b = document.createElement('button'); b.className = 'filter-card' + (f.id === state.filter ? ' active' : '');
-      if (sample) { const c = smallCopy(sample, 90); if (f.css !== 'none') c.style.filter = f.css; b.appendChild(c); }
-      const sp = document.createElement('span'); sp.textContent = f.name; b.appendChild(sp);
-      b.onclick = async () => {
-        state.filter = f.id; r.querySelectorAll('.filter-card').forEach(c => c.classList.remove('active')); b.classList.add('active');
-        await buildFinal();
-      };
-      r.appendChild(b);
-    });
-  }
-
-  /* Terapkan latar ke foto asli */
+  /* Latar → efek → susun frame */
   let refreshToken = 0;
   async function refresh() {
     const tk = ++refreshToken, bg = bgObj();
-    if (bg.id === 'none') state.shots = state.raw.slice();
+    if (bg.id === 'none') state.comp = state.raw.slice();
     else {
-      busy(true);
+      busy(true, 'Mengganti latar…');
       try {
         const masks = await Promise.all(state.raw.map(p => PB.camera.maskFor(p)));
         if (tk !== refreshToken) return;
-        state.shots = state.raw.map((p, i) => PB.camera.composite(p, masks[i], bg));
+        state.comp = state.raw.map((p, i) => PB.camera.composite(p, masks[i], bg));
       } catch (e) {
         toast(e.message || 'Latar gagal diterapkan');
-        state.bg = 'none'; state.shots = state.raw.slice(); markBg();
+        state.bg = 'none'; state.comp = state.raw.slice();
       } finally { if (tk === refreshToken) busy(false); }
     }
     if (tk !== refreshToken) return;
+    await applyFx();
+  }
+  async function applyFx() {
+    const fx = effectObj();
+    if (fx.id !== 'none') { busy(true, 'Menerapkan efek…'); await frame(); }
+    try { state.shots = state.comp.map((c, i) => fx.apply(c, i)); }
+    catch (e) { console.warn(e); state.shots = state.comp.slice(); }
+    busy(false);
     await buildFinal();
-    buildFilterGrid();
   }
 
   async function buildFinal() {
     await PB.fontsReady();
-    state.finalCanvas = PB.compose(document.createElement('canvas'), {
-      layout: state.layout, theme: state.theme, photos: state.shots, filter: filterObj().css, texts: texts(), scale: 1
-    });
-    state.finalBlob = null;
-    $('reviewImg').src = state.finalCanvas.toDataURL('image/jpeg', .9);
-    if (editTab === 'tpl' && state.screen === 'review') buildReviewTemplates();
+    const c = PB.compose(document.createElement('canvas'), { layout: state.layout, theme: state.theme, photos: state.shots, filter: filterObj().css, texts: texts(), scale: 1 });
+    state.previewCanvas = c;
+    $('reviewImg').src = c.toDataURL('image/jpeg', .88);
   }
-  function buildReviewTemplates() {
-    buildCats('reviewCats', TPL_CATS, reviewCat, id => { reviewCat = id; buildReviewTemplates(); });
-    const box = $('reviewTemplates'); box.innerHTML = '';
-    const jobs = [];
-    themeList(reviewCat).forEach(t => {
-      const b = document.createElement('button'); b.className = t.id === state.theme ? 'active' : '';
-      const holder = document.createElement('div'); holder.className = 'thumb-holder';
-      holder.style.aspectRatio = (layout().cw || 1200) + '/' + (layout().ch || 1800);
-      b.appendChild(holder); b.appendChild(document.createTextNode(t.name));
-      b.onclick = async () => {
-        state.theme = t.id; box.querySelectorAll('button').forEach(x => x.classList.remove('active')); b.classList.add('active');
-        await buildFinal();
-      };
-      box.appendChild(b);
-      jobs.push(() => holder.appendChild(PB.compose(document.createElement('canvas'), { layout: state.layout, theme: t.id, photos: state.shots, filter: filterObj().css, texts: texts(), scale: .14 })));
-    });
-    renderLazy('review', jobs);
+
+  /* ---------- STIKER (geser, ukuran, putar) ---------- */
+  const layer = $('stickerLayer');
+  let selUid = null, uidSeq = 0;
+  const stkSrc = {};
+  const stkImg = id => stkSrc[id] || (stkSrc[id] = PB.stickerCanvas(id, 256).toDataURL('image/png'));
+  function addSticker(id) {
+    const n = state.stickers.length;
+    state.stickers.push({ uid: ++uidSeq, id, x: .5 + ((n % 3) - 1) * .2, y: .38 + (Math.floor(n / 3) % 3) * .16, s: layout().panels.length > 1 ? .2 : .28, r: (Math.random() - .5) * .5 });
+    selUid = uidSeq; renderStickers(); beep(1200, .05);
   }
-  $('btnRetake').addEventListener('click', () => { state.raw = []; state.shots = []; show('camera'); });
+  function placeSticker(el, st) {
+    const fw = layer.clientWidth, fh = layer.clientHeight, size = st.s * fw;
+    el.style.width = el.style.height = size + 'px';
+    el.style.left = (st.x * fw - size / 2) + 'px'; el.style.top = (st.y * fh - size / 2) + 'px';
+    el.style.transform = `rotate(${st.r}rad)`;
+  }
+  function renderStickers() {
+    layer.innerHTML = '';
+    state.stickers.forEach(st => {
+      const el = document.createElement('div'); el.className = 'stk' + (st.uid === selUid ? ' sel' : ''); el.dataset.uid = st.uid;
+      el.innerHTML = `<img src="${stkImg(st.id)}" alt=""><b class="stk-h stk-del" title="Hapus">✕</b><b class="stk-h stk-rot" title="Ukuran & putar">⤢</b>`;
+      placeSticker(el, st); layer.appendChild(el);
+    });
+  }
+  const ptrs = new Map(); let gest = null;
+  const findSt = uid => state.stickers.find(s => s.uid === +uid);
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), ang = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+  function beginGesture(st, el, kind, p) {
+    const r = layer.getBoundingClientRect(), c = { x: r.left + st.x * r.width, y: r.top + st.y * r.height };
+    if (kind === 'pinch') { const [a, b] = [...ptrs.values()]; gest = { kind, st, el, d0: dist(a, b), a0: ang(a, b), s0: st.s, r0: st.r }; }
+    else if (kind === 'rot') gest = { kind, st, el, c, d0: dist(p, c) || 1, a0: ang(c, p), s0: st.s, r0: st.r };
+    else gest = { kind, st, el, r, p0: p, x0: st.x, y0: st.y };
+  }
+  layer.addEventListener('pointerdown', e => {
+    const p = { x: e.clientX, y: e.clientY };
+    const el = e.target.closest('.stk');
+    if (gest && ptrs.size >= 1) { // jari kedua → cubit untuk ukuran/putar
+      ptrs.set(e.pointerId, p); layer.setPointerCapture(e.pointerId);
+      beginGesture(gest.st, gest.el, 'pinch'); e.preventDefault(); return;
+    }
+    if (!el) { if (selUid !== null) { selUid = null; renderStickers(); } return; }
+    const st = findSt(el.dataset.uid); if (!st) return;
+    if (e.target.classList.contains('stk-del')) { state.stickers = state.stickers.filter(s => s !== st); selUid = null; renderStickers(); return; }
+    if (selUid !== st.uid) { selUid = st.uid; layer.querySelectorAll('.stk').forEach(x => x.classList.toggle('sel', x === el)); }
+    // stiker terpilih tampil paling atas
+    state.stickers = state.stickers.filter(s => s !== st).concat(st); layer.appendChild(el);
+    ptrs.set(e.pointerId, p); layer.setPointerCapture(e.pointerId);
+    beginGesture(st, el, e.target.classList.contains('stk-rot') ? 'rot' : 'move', p);
+    e.preventDefault();
+  });
+  layer.addEventListener('pointermove', e => {
+    if (!gest || !ptrs.has(e.pointerId)) return;
+    const p = { x: e.clientX, y: e.clientY }; ptrs.set(e.pointerId, p);
+    const g = gest, st = g.st, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    if (g.kind === 'move') {
+      st.x = clamp(g.x0 + (p.x - g.p0.x) / g.r.width, 0, 1); st.y = clamp(g.y0 + (p.y - g.p0.y) / g.r.height, 0, 1);
+    } else if (g.kind === 'rot') {
+      st.s = clamp(g.s0 * dist(p, g.c) / g.d0, .05, 1.3); st.r = g.r0 + ang(g.c, p) - g.a0;
+    } else if (g.kind === 'pinch' && ptrs.size >= 2) {
+      const [a, b] = [...ptrs.values()];
+      st.s = clamp(g.s0 * dist(a, b) / (g.d0 || 1), .05, 1.3); st.r = g.r0 + ang(a, b) - g.a0;
+    }
+    placeSticker(g.el, st);
+  });
+  const endPtr = e => {
+    ptrs.delete(e.pointerId);
+    if (!ptrs.size) gest = null;
+    else if (gest && gest.kind === 'pinch') { const [p] = [...ptrs.values()]; beginGesture(gest.st, gest.el, 'move', p); }
+  };
+  layer.addEventListener('pointerup', endPtr); layer.addEventListener('pointercancel', endPtr);
+  layer.addEventListener('wheel', e => { // PC: roda mouse = ukuran, Shift+roda = putar
+    const el = e.target.closest('.stk'); if (!el) return;
+    const st = findSt(el.dataset.uid); e.preventDefault();
+    if (e.shiftKey) st.r += e.deltaY * .003; else st.s = Math.max(.05, Math.min(1.3, st.s * (1 - e.deltaY * .0012)));
+    placeSticker(el, st);
+  }, { passive: false });
+  function drawStickers(ctx, w, h) {
+    state.stickers.forEach(st => {
+      const size = st.s * w, sc = PB.stickerCanvas(st.id, Math.max(16, Math.round(size)));
+      ctx.save(); ctx.translate(st.x * w, st.y * h); ctx.rotate(st.r);
+      ctx.drawImage(sc, -size / 2, -size / 2, size, size); ctx.restore();
+    });
+  }
+
+  /* Pratinjau kecil boomerang di editor */
+  let boomRaf = null;
+  function startBoomMini() {
+    stopBoomMini();
+    const clip = state.clips[0]; if (!clip) return;
+    const c = $('boomMini'), h = 92; c.height = h; c.width = Math.round(h * clip[0].width / clip[0].height);
+    const x = c.getContext('2d'), n = clip.length, seq = pingpong(n), t0 = performance.now();
+    const loop = t => { x.drawImage(clip[seq[Math.floor((t - t0) / 66) % seq.length]], 0, 0, c.width, c.height); boomRaf = requestAnimationFrame(loop); };
+    boomRaf = requestAnimationFrame(loop);
+  }
+  function stopBoomMini() { if (boomRaf) cancelAnimationFrame(boomRaf); boomRaf = null; }
+  const pingpong = n => [...Array(n).keys()].concat(Array.from({ length: Math.max(0, n - 2) }, (_, i) => n - 2 - i));
+
+  $('btnRetake').addEventListener('click', () => { state.raw = []; state.shots = []; state.clips = []; state.stickers = []; show('camera'); });
   $('btnAccept').addEventListener('click', () => goResult());
 
-  /* ---------- HASIL + QR ---------- */
+  /* ---------- HASIL ---------- */
+  /* Hasil setajam kamera: skala kanvas mengikuti resolusi foto asli (maks 2× = 2400×3600) */
+  function outScale() {
+    if (S.quality === 'std') return 1;
+    const L = layout(); let k = 1;
+    L.panels.forEach(p => p.slots.forEach(sl => { const ph = state.shots[sl.shot]; if (ph) k = Math.max(k, Math.min(ph.width / sl.w, ph.height / sl.h)); }));
+    return Math.min(2, Math.round(k * 100) / 100);
+  }
+  function exportCanvas(scale, photos) {
+    const c = PB.compose(document.createElement('canvas'), { layout: state.layout, theme: state.theme, photos: photos || state.shots, filter: filterObj().css, texts: texts(), scale });
+    drawStickers(c.getContext('2d'), c.width, c.height);
+    return c;
+  }
+  const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type || 'image/jpeg', q || .92));
+
   let resultTimer;
   function clearResultTimer() { clearInterval(resultTimer); resultTimer = null; }
 
   async function goResult() {
-    show('result');
-    // Di HP pelanggan sendiri: tombol utama "Simpan ke HP", QR jadi pilihan kedua
-    const mob = PB.cam.isMobile;
-    $('screen-result').classList.toggle('on-phone', mob);
-    $('resultTitle').textContent = mob ? 'Foto kamu siap! 🎉' : 'Scan untuk download 📱';
-    $('resultSub').textContent = mob ? 'Simpan langsung ke HP, atau scan QR dari HP lain.' : 'Arahkan kamera HP ke QR code di bawah.';
-    $('btnDownloadLocal').textContent = mob ? '⬇ Simpan ke HP' : '⬇ Unduh di sini';
-    $('btnDownloadLocal').className = 'btn ' + (mob ? 'btn-primary' : 'btn-ghost');
-    $('btnFinish').className = 'btn ' + (mob ? 'btn-ghost' : 'btn-primary');
-    $('resultImg').src = $('reviewImg').src;
-    $('printImg').src = $('reviewImg').src;
-    state.finalBlob = await new Promise(r => state.finalCanvas.toBlob(r, 'image/jpeg', .93));
-    startResultTimer();
-    doUpload();
+    if (state.exporting) return;
+    state.exporting = true; selUid = null;
+    const myId = ++state.uploadId;
+    try {
+      const mob = PB.cam.isMobile, boom = state.clips.length > 0;
+      show('result');
+      $('screen-result').classList.toggle('on-phone', mob);
+      $('resultTitle').textContent = mob ? 'Foto kamu siap!' : 'Scan untuk download';
+      $('resultSub').textContent = mob ? 'Simpan langsung ke HP, atau scan QR dari HP lain.' : 'Arahkan kamera HP ke QR code di bawah.';
+      $('btnDownloadLocal').textContent = mob ? (boom ? '⬇ Simpan Foto & Video' : '⬇ Simpan ke HP') : '⬇ Unduh Foto';
+      $('btnDownloadLocal').className = 'btn ' + (mob ? 'btn-primary' : 'btn-ghost');
+      $('btnFinish').className = 'btn ' + (mob ? 'btn-ghost' : 'btn-primary');
+      $('btnDownloadVideo').hidden = true; $('resultVideo').hidden = true; $('resultImg').hidden = false;
+      $('autoReset').textContent = '';
+      state.videoBlob = null; state.finalBlob = null;
+      $('resultImg').src = $('reviewImg').src;
+      setQrState('loading', boom ? 'Membuat video…' : 'Menyiapkan QR…');
+      await frame(); await frame();
+      state.finalCanvas = exportCanvas(outScale());
+      state.finalBlob = await toBlob(state.finalCanvas, 'image/jpeg', .92);
+      const imgUrl = URL.createObjectURL(state.finalBlob);
+      $('resultImg').src = imgUrl; $('printImg').src = imgUrl;
+      if (boom) {
+        $('videoBusy').hidden = false;
+        try {
+          state.videoBlob = await makeBoomerang(p => { $('videoBar').style.width = Math.round(p * 100) + '%'; });
+          if (myId !== state.uploadId) return;
+          const v = $('resultVideo'); v.src = URL.createObjectURL(state.videoBlob); v.hidden = false; $('resultImg').hidden = true; v.play().catch(() => {});
+          if (!mob) $('btnDownloadVideo').hidden = false;
+        } catch (e) { console.warn(e); toast('Video boomerang gagal dibuat: ' + (e.message || e), 5000); }
+        finally { $('videoBusy').hidden = true; }
+      }
+      if (myId !== state.uploadId) return;
+      startResultTimer();
+      doUpload(myId);
+    } finally { state.exporting = false; }
+  }
+
+  /* Boomerang → video MP4/WebM berulang (maju-mundur) */
+  async function makeBoomerang(onProg) {
+    const L = layout(), bg = bgObj(), fx = effectObj(), n = state.clips[0].length;
+    const total = state.clips.length * n + n + 1; let done = 0;
+    const step = async () => { onProg(Math.min(.7, ++done / total * .7)); if (done % 3 === 0) await frame(); };
+    $('videoBusyText').textContent = bg.id !== 'none' ? 'Memasang latar di video…' : 'Membuat video boomerang…';
+    const proc = [];
+    for (let i = 0; i < state.clips.length; i++) {
+      proc[i] = [];
+      for (let k = 0; k < n; k++) {
+        let c = state.clips[i][k];
+        if (bg.id !== 'none') { try { c = PB.camera.composite(c, await PB.camera.maskFor(c), bg); } catch (e) { /* pakai asli */ } }
+        try { c = fx.apply(c, i); } catch (e) { /* abaikan */ }
+        proc[i][k] = c; await step();
+      }
+    }
+    $('videoBusyText').textContent = 'Menyusun frame…';
+    await PB.fontsReady();
+    const [cw, ch] = canvasSize(), vs = Math.min(1, 1280 / Math.max(cw, ch));
+    const frames = [];
+    for (let k = 0; k < n; k++) { frames.push(exportCanvas(vs, proc.map(p => p[k]))); await step(); }
+    proc.length = 0;
+    $('videoBusyText').textContent = 'Merekam video…';
+    return recordFrames(frames, 15, 3, p => onProg(.7 + p * .3));
+  }
+  async function recordFrames(frames, fps, loops, onProg) {
+    const w = frames[0].width & ~1, h = frames[0].height & ~1;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.drawImage(frames[0], 0, 0, w, h);
+    const types = ['video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    const mime = window.MediaRecorder && c.captureStream ? types.find(t => MediaRecorder.isTypeSupported(t)) : null;
+    if (!mime) throw new Error('perangkat tidak mendukung perekaman video');
+    const stream = c.captureStream(fps);
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 5e6 });
+    const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const stopped = new Promise(r => { rec.onstop = r; });
+    rec.start(250);
+    const seq = pingpong(frames.length), total = seq.length * loops, t0 = performance.now();
+    await new Promise(res => {
+      const tick = () => {
+        const i = Math.floor((performance.now() - t0) / (1000 / fps));
+        if (i >= total) return res();
+        x.drawImage(frames[seq[i % seq.length]], 0, 0, w, h); onProg(i / total);
+        setTimeout(tick, 1000 / fps / 3);
+      };
+      tick();
+    });
+    await sleep(120); rec.stop(); await stopped; stream.getTracks().forEach(t => t.stop());
+    return new Blob(chunks, { type: mime.split(';')[0] });
   }
 
   function startResultTimer() {
@@ -434,13 +713,12 @@
     $('qrCanvas').hidden = kind !== 'qr';
     $('qrError').hidden = kind !== 'error';
     if (kind === 'error') $('qrError').innerHTML = msg;
+    if (kind === 'loading') $('qrLoadingText').textContent = msg || 'Menyiapkan QR…';
   }
-
   function blobToDataUrl(blob) {
     return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
   }
   function baseUrl() { return (S.gasUrl || '').trim().split('?')[0]; }
-
   async function postServer(payload) {
     const res = await fetch(baseUrl(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
     const txt = await res.text();
@@ -448,66 +726,65 @@
     if (!j.ok) throw new Error(j.error || 'Server menolak');
     return j;
   }
-
-  async function doUpload() {
-    const myId = ++state.uploadId;
+  async function doUpload(myId) {
+    myId = myId || ++state.uploadId;
     $('qrNote').textContent = '';
-    if (!baseUrl()) {
-      setQrState('error', '<b>QR belum aktif.</b><br>Admin: isi URL server di ⚙ Pengaturan.<br>Sementara, gunakan tombol Cetak / Unduh.');
-      return;
-    }
-    setQrState('loading');
+    if (!baseUrl()) { setQrState('error', '<b>QR belum aktif.</b><br>Admin: isi URL server di ⚙ Pengaturan.<br>Sementara, gunakan tombol Cetak / Unduh.'); return; }
+    setQrState('loading', state.videoBlob ? 'Mengunggah foto & video…' : 'Menyiapkan QR…');
     try {
-      const image = await blobToDataUrl(state.finalBlob);
-      const j = await postServer({ action: 'upload', key: S.uploadKey, image, layout: state.layout, theme: state.theme });
+      const payload = { action: 'upload', key: S.uploadKey, image: await blobToDataUrl(state.finalBlob), layout: state.layout, theme: state.theme };
+      if (state.videoBlob && state.videoBlob.size < 9e6) payload.video = await blobToDataUrl(state.videoBlob);
+      const j = await postServer(payload);
       if (myId !== state.uploadId) return;
-      const url = (S.downloadPage || PB.DEFAULTS.downloadPage) + '?id=' + encodeURIComponent(j.id);
-      drawQr(url);
+      drawQr((S.downloadPage || PB.DEFAULTS.downloadPage) + '?id=' + encodeURIComponent(j.id));
       setQrState('qr');
-      $('qrNote').textContent = j.retentionDays ? `Foto tersedia selama ${j.retentionDays} hari.` : '';
+      $('qrNote').textContent = (payload.video && !j.video ? 'Video tersimpan di perangkat ini saja. ' : '') + (j.retentionDays ? `Foto${j.video ? ' & video' : ''} tersedia selama ${j.retentionDays} hari.` : '');
     } catch (e) {
       if (myId !== state.uploadId) return;
       console.error(e);
       const msg = /fetch|network/i.test(e.message || '') ? 'Tidak ada koneksi internet.' : (e.message || String(e));
       setQrState('error', 'Gagal membuat QR: ' + escapeHtml(msg) + '<br><button class="btn btn-ghost sm" id="btnRetryUpload">Coba lagi</button>');
-      const rb = $('btnRetryUpload'); if (rb) rb.onclick = doUpload;
+      const rb = $('btnRetryUpload'); if (rb) rb.onclick = () => doUpload();
     }
   }
-  function escapeHtml(s) { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-
   function drawQr(url) {
     if (typeof qrcode !== 'function') throw new Error('Pustaka QR tidak termuat (cek internet)');
     const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
     const n = qr.getModuleCount(), margin = 3, px = Math.floor(520 / (n + margin * 2));
     const c = $('qrCanvas'); c.width = c.height = px * (n + margin * 2);
-    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#1d1a24';
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#15111a';
     for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) if (qr.isDark(r, col)) x.fillRect((col + margin) * px, (r + margin) * px, px, px);
   }
 
+  const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  const vidExt = () => (state.videoBlob && /mp4/.test(state.videoBlob.type) ? 'mp4' : 'webm');
+  function saveBlob(blob, name) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+  }
   $('btnPrint').addEventListener('click', () => window.print());
   $('btnDownloadLocal').addEventListener('click', async () => {
     if (!state.finalBlob) return;
-    const name = `ELS-Photobooth-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`;
-    // HP: pakai menu bagikan (Simpan Gambar / Story / WhatsApp) bila tersedia
+    const files = [new File([state.finalBlob], `ELS-Photobooth-${stamp()}.jpg`, { type: 'image/jpeg' })];
+    if (state.videoBlob && PB.cam.isMobile) files.unshift(new File([state.videoBlob], `ELS-Boomerang-${stamp()}.${vidExt()}`, { type: state.videoBlob.type }));
+    // HP: menu bagikan (Simpan Gambar/Video, Story, WhatsApp) bila tersedia
     if (PB.cam.isMobile && navigator.canShare) {
       try {
-        const f = new File([state.finalBlob], name, { type: 'image/jpeg' });
-        if (navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Foto Photobooth ELS.ID' }); return; }
+        if (navigator.canShare({ files })) { await navigator.share({ files, title: 'Photobooth ELS.ID' }); return; }
       } catch (e) { if (e && e.name === 'AbortError') return; }
     }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(state.finalBlob);
-    a.download = name;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    files.forEach((f, i) => setTimeout(() => saveBlob(f, f.name), i * 400));
   });
+  $('btnDownloadVideo').addEventListener('click', () => { if (state.videoBlob) saveBlob(state.videoBlob, `ELS-Boomerang-${stamp()}.${vidExt()}`); });
   $('btnFinish').addEventListener('click', () => { state.uploadId++; show('home'); toast('Terima kasih! 🧡'); });
 
   /* ---------- ADMIN ---------- */
   const modal = $('adminModal');
+  document.querySelectorAll('.modal [data-close]').forEach(b => b.addEventListener('click', () => { b.closest('.modal').hidden = true; }));
   $('btnAdmin').addEventListener('click', () => {
     modal.hidden = false; $('pinView').hidden = false; $('settingsView').hidden = true;
     $('pinInput').value = ''; setTimeout(() => $('pinInput').focus(), 50);
   });
-  modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { modal.hidden = true; }));
   function checkPin() {
     if ($('pinInput').value === String(S.pin || '1234')) { $('pinView').hidden = true; $('settingsView').hidden = false; fillSettings(); }
     else { toast('PIN salah'); $('pinInput').value = ''; }
@@ -519,11 +796,12 @@
     $('sGasUrl').value = S.gasUrl; $('sKey').value = S.uploadKey;
     $('sBrand').value = S.brand; $('sTitle').value = S.title; $('sFooter').value = S.footer; $('sHashtag').value = S.hashtag;
     $('sLogoPreview').src = S.logo || '';
-    $('sRes').value = S.resolution; $('sCountdown').value = S.countdown; $('sReset').value = S.resetSeconds;
+    $('sRes').value = S.resolution || 'max'; $('sQuality').value = S.quality || 'cam';
+    $('sCountdown').value = S.countdown; $('sReset').value = S.resetSeconds;
     $('sMirror').checked = !!S.mirror; $('sSound').checked = !!S.sound; $('sMask').value = S.maskMode; $('sPin').value = '';
     const cams = await PB.camera.listCameras();
-    $('sCamera').innerHTML = '<option value="">Otomatis (kamera depan)</option>' +
-      cams.map((c, i) => `<option value="${c.deviceId}">${escapeHtml(c.label || 'Kamera ' + (i + 1))}</option>`).join('');
+    $('sCamera').innerHTML = '<option value="">Otomatis (HP: belakang · PC: depan)</option>' +
+      cams.map((c, i) => `<option value="${escapeHtml(c.deviceId)}">${escapeHtml(c.label || 'Kamera ' + (i + 1))}</option>`).join('');
     $('sCamera').value = S.cameraId || '';
     renderCustomBgList();
   }
@@ -570,16 +848,15 @@
       gasUrl: $('sGasUrl').value.trim(), uploadKey: $('sKey').value.trim(),
       brand: $('sBrand').value.trim(), title: $('sTitle').value.trim(), footer: $('sFooter').value.trim(), hashtag: $('sHashtag').value.trim(),
       logo: $('sLogoPreview').getAttribute('src') || '',
-      cameraId: $('sCamera').value, resolution: $('sRes').value,
+      cameraId: $('sCamera').value, resolution: $('sRes').value, quality: $('sQuality').value,
       countdown: Math.min(10, Math.max(1, +$('sCountdown').value || 3)), resetSeconds: Math.min(600, Math.max(20, +$('sReset').value || 90)),
       mirror: $('sMirror').checked, sound: $('sSound').checked, maskMode: $('sMask').value
     });
     if ($('sPin').value.trim()) S.pin = $('sPin').value.trim();
     if (!PB.saveSettings()) toast('Penyimpanan penuh — coba logo lebih kecil');
-    await loadLogo(); refreshHomeBrand();
-    if (camChanged && PB.cam.ready) await PB.camera.start();
+    await loadLogo(); refreshHomeBrand(); buildMarquee(); buildTemplateGrid();
+    if (camChanged && PB.cam.ready) { await PB.camera.start(); updateFlip(); }
     modal.hidden = true; toast('Pengaturan disimpan ✓');
-    if (state.screen === 'home') startHomeRotation();
   });
 
   /* ---------- init ---------- */
@@ -595,7 +872,6 @@
     for (const item of list) { try { customs.push({ id: item.id, name: item.name, img: await PB.loadImage(item.data) }); } catch (e) { /* lewati */ } }
     backgrounds = PB.BACKGROUNDS.concat(customs);
     if (!backgrounds.find(b => b.id === state.bg)) state.bg = 'none';
-    buildBgGrid();
   }
   async function keepAwake() {
     try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) { /* abaikan */ }
@@ -604,19 +880,25 @@
 
   async function init() {
     if (PB.cam.isMobile) { // dibuka di HP pelanggan sendiri
-      $('homeSub').innerHTML = 'Abadikan momenmu di ELS.ID.<br>Pilih template, pose, lalu <b>simpan ke HP</b> — gratis!';
-      $('homeStep3').innerHTML = '<b>3</b>Simpan ke HP & share';
+      $('homeSub').innerHTML = 'Pilih frame, foto atau boomerang, tambah stiker, lalu <b>simpan ke HP</b> — gratis!';
+      $('homeStep3').textContent = '📲 Simpan ke HP';
     }
     await loadLogo();
     refreshHomeBrand();
     await PB.fontsReady();
+    const sp = seasonal(); if (sp) state.theme = sp.id;
     buildLayoutTabs(); buildTemplateGrid();
+    buildMarquee();
     await loadCustomBackgrounds();
     show('home');
     keepAwake();
     if (PB.keyFromLink) toast('Kunci server tersimpan ✓', 5000);
     PB.camera.loadSegmenter(); // muat AI latar di belakang layar (dipakai setelah foto)
+    if (PB.stickersReady) PB.stickersReady.then(() => { Object.keys(stkSrc).forEach(k => delete stkSrc[k]); }).catch(() => {});
+    // panaskan efek sekali (panggilan pertama lebih lambat)
+    setTimeout(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 240; c.getContext('2d').fillRect(0, 0, 320, 240);
+      EFFECTS().forEach((fx, i) => { try { fx.apply(c, i); } catch (e) { /* abaikan */ } }); }, 4000);
   }
-  window.PBApp = { state, show, compose: () => buildFinal() };
+  window.PBApp = { state, show, compose: () => buildFinal(), openEditor, goResult };
   init();
 })();

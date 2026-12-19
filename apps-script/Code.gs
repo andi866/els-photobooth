@@ -16,6 +16,7 @@
  */
 
 var MAX_BASE64 = 15 * 1024 * 1024; // ±11 MB gambar
+var MAX_VIDEO_BASE64 = 14 * 1024 * 1024; // ±10 MB video boomerang
 
 function props_() { return PropertiesService.getScriptProperties(); }
 function retentionDays_() { return Number(props_().getProperty('RETENTION_DAYS')) || 7; }
@@ -58,12 +59,29 @@ function doPost(e) {
     var name = 'ELS-' + Utilities.formatDate(new Date(), tz, 'yyyyMMdd-HHmmss') + '-' +
       Math.random().toString(36).slice(2, 7) + (isJpg ? '.jpg' : '.png');
     var file = folder_().createFile(Utilities.newBlob(bytes, isJpg ? 'image/jpeg' : 'image/png', name));
-    file.setDescription(JSON.stringify({ layout: body.layout || '', theme: body.theme || '' }));
+    var videoId = saveVideo_(body.video, name);
+    file.setDescription(JSON.stringify({ layout: body.layout || '', theme: body.theme || '', video: videoId }));
 
-    return json_({ ok: true, id: file.getId(), name: name, retentionDays: retentionDays_() });
+    return json_({ ok: true, id: file.getId(), name: name, video: !!videoId, retentionDays: retentionDays_() });
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   }
+}
+
+/* Video boomerang (opsional): MP4 atau WebM, disimpan di folder yang sama */
+function saveVideo_(dataUrl, photoName) {
+  if (!dataUrl) return '';
+  var str = String(dataUrl), m = str.match(/^data:video\/(mp4|webm)[^,]*;base64,/i);
+  if (!m) return '';
+  var b64 = str.slice(str.indexOf(',') + 1);
+  if (!b64 || b64.length > MAX_VIDEO_BASE64) return '';
+  var bytes = Utilities.base64Decode(b64), ext = m[1].toLowerCase();
+  var b = function (i) { return (bytes[i] + 256) % 256; };
+  var ok = ext === 'mp4' ? (b(4) === 0x66 && b(5) === 0x74 && b(6) === 0x79 && b(7) === 0x70) // 'ftyp'
+    : (b(0) === 0x1A && b(1) === 0x45 && b(2) === 0xDF && b(3) === 0xA3); // EBML
+  if (!ok) return '';
+  var f = folder_().createFile(Utilities.newBlob(bytes, 'video/' + ext, photoName.replace(/\.(jpg|png)$/i, '') + '-boomerang.' + ext));
+  return f.getId();
 }
 
 /* Batas upload tanpa kunci: ANON_LIMIT_PER_HOUR (bawaan 60) per jam */
@@ -88,9 +106,10 @@ function doGet(e) {
     try {
       var f = photoFile_(id);
       if (!f) return json_({ ok: false, error: 'Foto tidak ditemukan atau sudah kedaluwarsa' });
-      var b = f.getBlob();
+      var b = f.getBlob(), video = '';
+      try { video = JSON.parse(f.getDescription() || '{}').video || ''; } catch (x) { video = ''; }
       return json_({ ok: true, name: f.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()),
-        retentionDays: retentionDays_(), created: f.getDateCreated().getTime() });
+        video: video, retentionDays: retentionDays_(), created: f.getDateCreated().getTime() });
     } catch (err) { return json_({ ok: false, error: 'Foto tidak ditemukan' }); }
   }
   if (!id) {

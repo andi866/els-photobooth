@@ -3,7 +3,22 @@
 Aplikasi photobooth untuk pelanggan ELS: sambil belanja atau menunggu unit diaktivasi/dicek, pelanggan bisa berfoto
 dengan template modern dan latar virtual, lalu **scan QR code** untuk mengunduh fotonya di HP.
 
+## Pasang sebagai aplikasi (tanpa browser)
+
+Buka **https://andi866.github.io/els-photobooth/** lalu:
+- **Android / Chrome / Edge (PC)**: tombol **📲 Pasang Aplikasi** di layar awal (atau menu ⋮ → *Instal aplikasi*). Ikon **ELS Booth** muncul di layar utama / desktop dan terbuka layar penuh tanpa bilah browser.
+- **iPhone / iPad (Safari)**: Bagikan ⬆︎ → *Tambahkan ke Layar Utama*.
+- Aplikasi memperbarui diri otomatis saat versi baru dirilis; font, pustaka & model AI disimpan di perangkat (lebih cepat & hemat kuota).
+
 ## Fitur
+
+- **Tampilan v6 gelap modern**: layar awal dengan pita frame berjalan (loop), tombol MULAI bulat, menu di bawah (bottom bar & tab bar ala aplikasi kamera)
+- **Mode Foto & Boomerang**: Boomerang merekam ±1 detik gerakan per foto lalu jadi **video loop maju-mundur (MP4/WebM)** lengkap dengan frame, latar, efek & stiker; video ikut tersimpan di QR
+- **Stiker** (lucu, teks kekinian, gaya, gadget, spesial) — geser, cubit 2 jari / tarik ⤢ untuk ukuran & putar, ✕ hapus
+- **Efek foto** (glow, film grain, light leak, glitter, VHS, dll.)
+- **Frame berjudul kekinian** (kategori ✍️ Judul Kekinian)
+- **Hasil setajam kamera**: kamera dibuka di resolusi maksimal yang didukung; hasil disusun hingga 2× (2400×3600 px) mengikuti resolusi foto asli (bisa diubah ke Standar di ⚙)
+- **Ganti latar lebih halus**: 2 model AI digabung (multiclass + selfie) agar tangan, jari, rambut tidak terpotong; pulih otomatis bila AI macet
 
 - **8 tata letak** — cetak 4R 1200×1800 px (4×6 inci @300 dpi): Single, 4-Cut Strip (ala Korea), Photo Strip, Grid 2×2, Love (foto bentuk hati), Polaroid; **Story IG 1080×1920 (9:16)**: Story 1 foto, Story 4 foto
 - **46 template** dalam 5 kategori: 🎉 **Hari Spesial** (Hari Ibu · Bunga & Elegan, Ulang Tahun, Valentine, Ramadan, Idul Fitri, HUT RI, Wisuda, Imlek, Natal, 4 tema Tahun Baru — tema musiman otomatis tampil paling depan & terpilih, mis. Hari Ibu 10–24 Des), Tren & Lucu (Seoul 4-Cut, Doodle, Pita Pink, Y2K, Scrapbook, Love Story, Awan Pastel, Cover Majalah, Tiket Perjalanan, Struk Belanja, Kaca Estetik), Teknologi / IT (Kode Terminal, Sirkuit Emas, Gamer RGB, Pixel 8-Bit, Cyber Hologram, Komputer Retro, Tech Futuristik, Blueprint, Keyboard Keycap), Elegan & Minimal (Oranye Elegan, Aesthetic Hitam, Minimal Putih, Gold Luxe, Retro Film, Bunga Estetik, Marmer Emas, Earth Tone), Seru & Warna (Neon, Pastel, Confetti Party, Pop Art Komik). Semua digambar di kode, tanpa aset berhak cipta
@@ -35,7 +50,11 @@ js/themes-more.js     template: hari spesial (ultah, valentine, ramadan, lebaran
 js/themes-special.js  template Hari Ibu + jadwal musim tema spesial
 js/backgrounds-more.js  latar: kafe, perpustakaan, pantai, gunung, toko gadget, Hari Ibu, Ramadan, dll.
 js/themes.js          tata letak + template + penyusun foto akhir
+js/themes-titles.js   frame berjudul kekinian
+js/stickers.js        stiker (digambar di kode)
+js/effects.js         efek foto
 js/camera.js          kamera + segmentasi orang/latar
+manifest.webmanifest, sw.js  aplikasi terpasang (PWA) + cache offline
 js/app.js             alur layar, QR, upload, cetak, admin
 apps-script/          server Google Apps Script (upload ke Drive + halaman download)
 ```

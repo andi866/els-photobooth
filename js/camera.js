@@ -26,7 +26,8 @@
 
   async function start() {
     stop();
-    const [w, h] = (S.resolution || '1920x1080').split('x').map(Number);
+    // 'max' = minta resolusi setinggi mungkin; browser memilih yang paling mendekati spek kamera
+    const [w, h] = (!S.resolution || S.resolution === 'max') ? [4096, 3072] : S.resolution.split('x').map(Number);
     const constraints = { audio: false, video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } } };
     const devId = cam.deviceId || (!IS_MOBILE && S.cameraId) || '';
     if (devId) constraints.video.deviceId = { exact: devId };
@@ -129,9 +130,10 @@
   }
 
   /* Jepret resolusi penuh (gambar asli) */
-  function capture(aspect) {
+  function capture(aspect, maxW) {
     const crop = cropFor(aspect), c = document.createElement('canvas');
-    c.width = Math.round(crop.sw); c.height = Math.round(crop.sh);
+    const k = maxW ? Math.min(1, maxW / crop.sw) : 1;
+    c.width = Math.round(crop.sw * k); c.height = Math.round(crop.sh * k);
     drawCrop(c.getContext('2d'), crop, c.width, c.height);
     return c;
   }
@@ -154,8 +156,10 @@
         const tryBoth = async model => { try { return await make(model, 'GPU'); } catch (e) { return make(model, 'CPU'); } };
         try { seg.segmenter = await tryBoth(MODEL_MULTI); seg.multi = true; }
         catch (e) { console.warn('Model multiclass gagal, pakai model biasa', e); seg.segmenter = await tryBoth(MODEL); seg.multi = false; }
+        // model kedua (selfie) dipakai untuk melengkapi tepi tubuh yang terlewat → orang tidak "terpotong"
+        if (seg.multi) { try { seg.helper = await tryBoth(MODEL); } catch (e) { seg.helper = null; } }
         // pemanasan: panggilan pertama (inisialisasi GPU) lambat, lakukan sekarang
-        try { const wc = document.createElement('canvas'); wc.width = wc.height = 256; wc.getContext('2d').fillRect(0, 0, 256, 256); seg.segmenter.segment(wc, () => {}); } catch (e) { /* abaikan */ }
+        try { const wc = document.createElement('canvas'); wc.width = wc.height = 256; wc.getContext('2d').fillRect(0, 0, 256, 256); seg.segmenter.segment(wc, () => {}); if (seg.helper) seg.helper.segment(wc, () => {}); } catch (e) { /* abaikan */ }
         seg.status = 'ready';
       } catch (e) {
         console.warn('Segmenter gagal dimuat', e);
@@ -205,17 +209,39 @@
     const inp = document.createElement('canvas');
     inp.width = Math.round(photo.width * sc); inp.height = Math.round(photo.height * sc);
     inp.getContext('2d').drawImage(photo, 0, 0, inp.width, inp.height);
-    let low = null;
-    seg.segmenter.segment(inp, result => {
-      const ms = result.confidenceMasks; if (!ms || !ms[0]) return;
-      const m = ms[0], mw = m.width, mh = m.height, arr = m.getAsFloat32Array();
-      const inv = seg.multi ? true : decideInvert(arr, mw, mh); // multiclass: kanal 0 = latar
-      const c = document.createElement('canvas'); c.width = mw; c.height = mh;
-      const cx = c.getContext('2d'), id = cx.createImageData(mw, mh), d = id.data;
-      for (let i = 0, n = arr.length; i < n; i++) { const v = inv ? 1 - arr[i] : arr[i]; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; d[i * 4 + 3] = v * 255; }
-      cx.putImageData(id, 0, 0);
-      low = c;
-    });
+    const run = (sg, auto) => {
+      let out = null;
+      sg.segment(inp, result => {
+        const ms = result.confidenceMasks; if (!ms || !ms[0]) return;
+        const m = ms[0], arr = m.getAsFloat32Array(), inv = auto ? decideInvert(arr, m.width, m.height) : true; // multiclass: kanal 0 = latar
+        out = { w: m.width, h: m.height, a: Float32Array.from(arr, v => inv ? 1 - v : v) };
+      });
+      return out;
+    };
+    let A;
+    try { A = run(seg.segmenter, !seg.multi); }
+    catch (e) { // model macet setelah galat → muat ulang sekali lalu coba lagi
+      console.warn('Segmenter dimuat ulang:', e);
+      try { seg.segmenter.close(); } catch (x) { /* abaikan */ }
+      try { if (seg.helper) seg.helper.close(); } catch (x) { /* abaikan */ }
+      seg.segmenter = seg.helper = null; seg.status = 'idle';
+      if ((await loadSegmenter()) !== 'ready') throw new Error('AI latar belum tersedia (cek internet)');
+      A = run(seg.segmenter, !seg.multi);
+    }
+    if (!A) throw new Error('Gagal memproses foto');
+    // Lengkapi dengan model kedua, tapi hanya di sekitar tubuh yang sudah terdeteksi (latar jauh tidak ikut)
+    if (seg.helper) {
+      let B = null; try { B = run(seg.helper, true); } catch (e) { console.warn(e); }
+      if (B && B.w === A.w && B.h === A.h) {
+        const near = dilate(A.a, A.w, A.h, Math.max(3, Math.round(Math.max(A.w, A.h) * .06)));
+        for (let i = 0; i < A.a.length; i++) { const v = Math.min(B.a[i], near[i]); if (v > A.a[i]) A.a[i] = v; }
+      }
+    }
+    const lc = document.createElement('canvas'); lc.width = A.w; lc.height = A.h;
+    const lx = lc.getContext('2d'), lid = lx.createImageData(A.w, A.h), ld = lid.data;
+    for (let i = 0, n = A.a.length; i < n; i++) { ld[i * 4] = ld[i * 4 + 1] = ld[i * 4 + 2] = 255; ld[i * 4 + 3] = A.a[i] * 255; }
+    lx.putImageData(lid, 0, 0);
+    const low = lc;
     if (!low) throw new Error('Gagal memproses foto');
 
     // 2) Haluskan & cocokkan ke tepi foto pada resolusi kerja (sisi terpanjang ±900 px)
@@ -237,12 +263,28 @@
     const out = document.createElement('canvas'); out.width = gw; out.height = gh;
     const ox = out.getContext('2d'), od = ox.createImageData(gw, gh), dd = od.data;
     for (let i = 0; i < n; i++) {
-      let t = (Math.min(1, Math.max(0, Q[i] * .7 + P[i] * .3)) - .32) / .42;
+      let t = (Math.min(1, Math.max(0, Q[i] * .7 + P[i] * .3)) - .24) / .42;
       t = t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
       dd[i * 4] = dd[i * 4 + 1] = dd[i * 4 + 2] = 255; dd[i * 4 + 3] = t * 255;
     }
     ox.putImageData(od, 0, 0);
     photo._mask = out;
+    return out;
+  }
+
+  /* Dilasi (nilai maksimum di sekitar radius r), terpisah horizontal lalu vertikal */
+  function dilate(src, w, h, r) {
+    const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let m = 0; const x0 = Math.max(0, x - r), x1 = Math.min(w - 1, x + r);
+      for (let k = x0; k <= x1; k++) { const v = src[y * w + k]; if (v > m) m = v; }
+      tmp[y * w + x] = m;
+    }
+    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
+      let m = 0; const y0 = Math.max(0, y - r), y1 = Math.min(h - 1, y + r);
+      for (let k = y0; k <= y1; k++) { const v = tmp[k * w + x]; if (v > m) m = v; }
+      out[y * w + x] = m;
+    }
     return out;
   }
 
@@ -300,7 +342,7 @@
     ctx.save(); ctx.globalAlpha = .22; ctx.filter = `blur(${Math.round(w / 45)}px)`;
     ctx.drawImage(shadow, w * .012, h * .018); ctx.restore();
     ctx.drawImage(person, 0, 0);
-    ctx.globalAlpha = .7; ctx.drawImage(wrap, 0, 0); ctx.globalAlpha = 1;
+    ctx.globalAlpha = .45; ctx.drawImage(wrap, 0, 0); ctx.globalAlpha = 1;
     return out;
   }
 

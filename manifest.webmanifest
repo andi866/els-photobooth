@@ -1,0 +1,20 @@
+{
+  "name": "ELS Photobooth",
+  "short_name": "ELS Booth",
+  "description": "Photobooth ELS.ID — foto, frame, stiker, boomerang & download via QR.",
+  "id": "./",
+  "start_url": "./?source=app",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#0e0c12",
+  "theme_color": "#0e0c12",
+  "lang": "id",
+  "categories": ["photo", "entertainment"],
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
