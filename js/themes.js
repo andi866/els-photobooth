@@ -724,7 +724,7 @@
   }
 
   const FONT_LIST = ['800 40px Poppins', '600 40px Poppins', 'italic 600 40px "Playfair Display"', '800 40px "Playfair Display"', '700 40px Caveat',
-    '700 40px "Space Grotesk"', '500 40px "Space Grotesk"', '400 40px "Bebas Neue"', '800 40px Orbitron', '600 40px Orbitron', '700 40px Fredoka', '400 40px Pacifico'];
+    '700 40px "Space Grotesk"', '500 40px "Space Grotesk"', '400 40px "Bebas Neue"', '800 40px Orbitron', '600 40px Orbitron', '700 40px Fredoka', '400 40px Pacifico', '400 40px "Great Vibes"', '700 40px "Dancing Script"', 'italic 600 40px "Cormorant Garamond"', '600 40px "Cormorant Garamond"'];
   function fontsReady() {
     if (!document.fonts) return Promise.resolve();
     return Promise.race([Promise.all(FONT_LIST.map(f => document.fonts.load(f).catch(() => null))), new Promise(r => setTimeout(r, 4000))]);

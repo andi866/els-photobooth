@@ -108,6 +108,8 @@
   }
 
   /* ---------- Segmentasi foto diam ---------- */
+  // Model utama: multiclass (lebih akurat di rambut & bahu). Cadangan: selfie segmenter biasa.
+  const MODEL_MULTI = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite';
   async function loadSegmenter() {
     if (seg.status === 'ready') return 'ready';
     if (seg.loading) return seg.loading;
@@ -116,11 +118,15 @@
       try {
         const mp = await import(`${MP_BASE}/vision_bundle.mjs`);
         const fileset = await mp.FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
-        const make = delegate => mp.ImageSegmenter.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: MODEL, delegate },
+        const make = (model, delegate) => mp.ImageSegmenter.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: model, delegate },
           runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true
         });
-        try { seg.segmenter = await make('GPU'); } catch (e) { console.warn('GPU gagal, pakai CPU', e); seg.segmenter = await make('CPU'); }
+        const tryBoth = async model => { try { return await make(model, 'GPU'); } catch (e) { return make(model, 'CPU'); } };
+        try { seg.segmenter = await tryBoth(MODEL_MULTI); seg.multi = true; }
+        catch (e) { console.warn('Model multiclass gagal, pakai model biasa', e); seg.segmenter = await tryBoth(MODEL); seg.multi = false; }
+        // pemanasan: panggilan pertama (inisialisasi GPU) lambat, lakukan sekarang
+        try { const wc = document.createElement('canvas'); wc.width = wc.height = 256; wc.getContext('2d').fillRect(0, 0, 256, 256); seg.segmenter.segment(wc, () => {}); } catch (e) { /* abaikan */ }
         seg.status = 'ready';
       } catch (e) {
         console.warn('Segmenter gagal dimuat', e);
@@ -132,31 +138,81 @@
     return seg.loading;
   }
 
+  /* Box filter cepat (integral image), radius r */
+  function boxFilter(src, w, h, r) {
+    const W1 = w + 1, I = new Float64Array(W1 * (h + 1));
+    for (let y = 0; y < h; y++) {
+      let row = 0;
+      for (let x = 0; x < w; x++) { row += src[y * w + x]; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + row; }
+    }
+    const out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+      for (let x = 0; x < w; x++) {
+        const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+        out[y * w + x] = (I[y1 * W1 + x1] - I[y0 * W1 + x1] - I[y1 * W1 + x0] + I[y0 * W1 + x0]) / ((y1 - y0) * (x1 - x0));
+      }
+    }
+    return out;
+  }
+  /* Guided filter (He et al.): tepi masker mengikuti tepi asli foto (rambut, bahu) */
+  function guidedFilter(I, p, w, h, r, eps) {
+    const n = w * h, Ip = new Float32Array(n), II = new Float32Array(n);
+    for (let i = 0; i < n; i++) { Ip[i] = I[i] * p[i]; II[i] = I[i] * I[i]; }
+    const mI = boxFilter(I, w, h, r), mp = boxFilter(p, w, h, r), mIp = boxFilter(Ip, w, h, r), mII = boxFilter(II, w, h, r);
+    const A = new Float32Array(n), B = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const v = mII[i] - mI[i] * mI[i]; A[i] = (mIp[i] - mI[i] * mp[i]) / (v + eps); B[i] = mp[i] - A[i] * mI[i]; }
+    const mA = boxFilter(A, w, h, r), mB = boxFilter(B, w, h, r), q = new Float32Array(n);
+    for (let i = 0; i < n; i++) q[i] = mA[i] * I[i] + mB[i];
+    return q;
+  }
+
   /* Masker orang (kanvas, alpha = orang) untuk satu foto. Hasil di-cache di foto. */
   async function maskFor(photo) {
     if (photo._mask) return photo._mask;
     if ((await loadSegmenter()) !== 'ready') throw new Error('AI latar belum tersedia (cek internet)');
-    const maxSide = 640, sc = Math.min(1, maxSide / Math.max(photo.width, photo.height));
+    // 1) Jalankan model pada salinan kecil
+    const sc = Math.min(1, 512 / Math.max(photo.width, photo.height));
     const inp = document.createElement('canvas');
     inp.width = Math.round(photo.width * sc); inp.height = Math.round(photo.height * sc);
     inp.getContext('2d').drawImage(photo, 0, 0, inp.width, inp.height);
-    let out = null;
+    let low = null;
     seg.segmenter.segment(inp, result => {
-      const m = result.confidenceMasks && result.confidenceMasks[0];
-      if (!m) return;
-      const mw = m.width, mh = m.height, arr = m.getAsFloat32Array();
-      const inv = decideInvert(arr, mw, mh);
+      const ms = result.confidenceMasks; if (!ms || !ms[0]) return;
+      const m = ms[0], mw = m.width, mh = m.height, arr = m.getAsFloat32Array();
+      const inv = seg.multi ? true : decideInvert(arr, mw, mh); // multiclass: kanal 0 = latar
       const c = document.createElement('canvas'); c.width = mw; c.height = mh;
       const cx = c.getContext('2d'), id = cx.createImageData(mw, mh), d = id.data;
-      for (let i = 0, n = arr.length; i < n; i++) {
-        let v = inv ? 1 - arr[i] : arr[i];
-        v = v < .3 ? 0 : v > .7 ? 1 : (v - .3) / .4;
-        d[i * 4 + 3] = v * 255;
-      }
+      for (let i = 0, n = arr.length; i < n; i++) { const v = inv ? 1 - arr[i] : arr[i]; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; d[i * 4 + 3] = v * 255; }
       cx.putImageData(id, 0, 0);
-      out = c;
+      low = c;
     });
-    if (!out) throw new Error('Gagal memproses foto');
+    if (!low) throw new Error('Gagal memproses foto');
+
+    // 2) Haluskan & cocokkan ke tepi foto pada resolusi kerja (sisi terpanjang ±900 px)
+    const gs = Math.min(1, 900 / Math.max(photo.width, photo.height));
+    const gw = Math.round(photo.width * gs), gh = Math.round(photo.height * gs), n = gw * gh;
+    const tmp = document.createElement('canvas'); tmp.width = gw; tmp.height = gh;
+    const tx = tmp.getContext('2d', { willReadFrequently: true });
+    tx.imageSmoothingQuality = 'high';
+    tx.drawImage(low, 0, 0, gw, gh);
+    const pd = tx.getImageData(0, 0, gw, gh).data, P = new Float32Array(n);
+    for (let i = 0; i < n; i++) P[i] = pd[i * 4 + 3] / 255;
+    tx.clearRect(0, 0, gw, gh); tx.drawImage(photo, 0, 0, gw, gh);
+    const gd = tx.getImageData(0, 0, gw, gh).data, G = new Float32Array(n);
+    for (let i = 0; i < n; i++) G[i] = (gd[i * 4] * .299 + gd[i * 4 + 1] * .587 + gd[i * 4 + 2] * .114) / 255;
+    const r = Math.max(4, Math.round(Math.max(gw, gh) / 110));
+    const Q = guidedFilter(G, P, gw, gh, r, .0025);
+
+    // 3) Kontras tepi: buang sisa latar tipis, isi lubang kecil di badan
+    const out = document.createElement('canvas'); out.width = gw; out.height = gh;
+    const ox = out.getContext('2d'), od = ox.createImageData(gw, gh), dd = od.data;
+    for (let i = 0; i < n; i++) {
+      let t = (Math.min(1, Math.max(0, Q[i] * .7 + P[i] * .3)) - .32) / .42;
+      t = t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+      dd[i * 4] = dd[i * 4 + 1] = dd[i * 4 + 2] = 255; dd[i * 4 + 3] = t * 255;
+    }
+    ox.putImageData(od, 0, 0);
     photo._mask = out;
     return out;
   }
@@ -171,30 +227,51 @@
     return center < corners;
   }
 
+  function canvasOf(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
   /* Gabungkan foto asli + masker + latar → kanvas baru */
   function composite(photo, mask, bg) {
     if (!bg || bg.id === 'none' || !mask) return photo;
     const w = photo.width, h = photo.height;
-    const person = document.createElement('canvas'); person.width = w; person.height = h;
-    const pc = person.getContext('2d');
-    pc.filter = `blur(${Math.max(1.5, w / 380).toFixed(1)}px)`; // tepi halus
-    pc.drawImage(mask, 0, 0, w, h);
-    pc.filter = 'none';
-    // Kencangkan tepi sedikit ke dalam agar warna latar asli (halo) tidak ikut
-    const id = pc.getImageData(0, 0, w, h), d = id.data, lut = new Uint8ClampedArray(256);
-    for (let i = 0; i < 256; i++) { const t = Math.min(1, Math.max(0, (i / 255 - .42) / .46)); lut[i] = Math.round(t * t * (3 - 2 * t) * 255); }
-    for (let i = 3; i < d.length; i += 4) d[i] = lut[d[i]];
-    pc.putImageData(id, 0, 0);
-    pc.globalCompositeOperation = 'source-in';
-    pc.drawImage(photo, 0, 0);
-    const out = document.createElement('canvas'); out.width = w; out.height = h;
-    const ctx = out.getContext('2d');
+    // Bentuk orang resolusi penuh (sedikit dihaluskan saat diperbesar)
+    const shape = canvasOf(w, h), sx = shape.getContext('2d');
+    sx.imageSmoothingQuality = 'high';
+    sx.filter = `blur(${Math.max(.6, w / 1400).toFixed(2)}px)`;
+    sx.drawImage(mask, 0, 0, w, h); sx.filter = 'none';
+
+    // Latar
+    const back = canvasOf(w, h), bx = back.getContext('2d');
     if (bg.id === 'blur') {
-      ctx.filter = `blur(${Math.round(w / 55)}px)`;
-      ctx.drawImage(photo, -w * .04, -h * .04, w * 1.08, h * 1.08);
-      ctx.filter = 'none';
-    } else ctx.drawImage(PB.getBackgroundCanvas(bg, w, h), 0, 0, w, h);
+      // latar asli diburamkan; area orang diisi warna sekitarnya agar tidak ada bayangan ganda
+      bx.drawImage(photo, 0, 0);
+      bx.globalCompositeOperation = 'destination-out'; bx.filter = `blur(${Math.round(w / 90)}px)`; bx.drawImage(shape, 0, 0); bx.filter = 'none';
+      bx.globalCompositeOperation = 'destination-over'; bx.filter = `blur(${Math.round(w / 25)}px)`; bx.drawImage(photo, 0, 0); bx.filter = 'none';
+      bx.globalCompositeOperation = 'source-over';
+      const b2 = canvasOf(w, h), b2x = b2.getContext('2d');
+      b2x.filter = `blur(${Math.round(w / 60)}px)`; b2x.drawImage(back, -w * .03, -h * .03, w * 1.06, h * 1.06); b2x.filter = 'none';
+      bx.clearRect(0, 0, w, h); bx.drawImage(b2, 0, 0);
+    } else bx.drawImage(PB.getBackgroundCanvas(bg, w, h), 0, 0, w, h);
+
+    // Orang
+    const person = canvasOf(w, h), px = person.getContext('2d');
+    px.drawImage(shape, 0, 0);
+    px.globalCompositeOperation = 'source-in'; px.drawImage(photo, 0, 0);
+
+    // Light wrap: cahaya latar sedikit "membungkus" tepi orang → menyatu, sisa warna latar lama tertutup
+    const wrap = canvasOf(w, h), wx = wrap.getContext('2d');
+    wx.drawImage(shape, 0, 0);
+    wx.globalCompositeOperation = 'destination-out'; wx.filter = `blur(${Math.max(2, w / 160).toFixed(1)}px)`; wx.drawImage(shape, 0, 0); wx.filter = 'none';
+    wx.globalCompositeOperation = 'source-in'; wx.filter = `blur(${Math.max(3, w / 90).toFixed(1)}px)`; wx.drawImage(back, 0, 0); wx.filter = 'none';
+
+    const out = canvasOf(w, h), ctx = out.getContext('2d');
+    ctx.drawImage(back, 0, 0);
+    // bayangan lembut di belakang orang agar tidak terlihat "tempelan"
+    const shadow = canvasOf(w, h), shx = shadow.getContext('2d');
+    shx.drawImage(shape, 0, 0); shx.globalCompositeOperation = 'source-in'; shx.fillStyle = '#000'; shx.fillRect(0, 0, w, h);
+    ctx.save(); ctx.globalAlpha = .22; ctx.filter = `blur(${Math.round(w / 45)}px)`;
+    ctx.drawImage(shadow, w * .012, h * .018); ctx.restore();
     ctx.drawImage(person, 0, 0);
+    ctx.globalAlpha = .7; ctx.drawImage(wrap, 0, 0); ctx.globalAlpha = 1;
     return out;
   }
 

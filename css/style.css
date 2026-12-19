@@ -76,6 +76,9 @@ button { font-family: inherit; cursor: pointer; }
 .tpl-card canvas { width: 100%; border-radius: 8px; display: block; }
 .tpl-card span { display: block; font-weight: 600; margin-top: 8px; font-size: 15px; }
 .tpl-card.active { border-color: var(--or); transform: translateY(-4px); box-shadow: var(--shadow); }
+.tpl-card { position: relative; }
+.tpl-card.season::before { content: '🎉 Spesial hari ini'; position: absolute; top: -10px; left: 50%; transform: translateX(-50%); z-index: 2; white-space: nowrap;
+  background: linear-gradient(135deg, #ff5f8f, #ff7a18); color: #fff; font: 700 12px Poppins, sans-serif; padding: 4px 10px; border-radius: 999px; box-shadow: 0 4px 10px rgba(255, 80, 100, .35); }
 
 /* ---------- camera ---------- */
 .cam-wrap { flex: 1; display: flex; min-height: 0; }

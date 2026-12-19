@@ -47,7 +47,11 @@
     document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-' + name));
     state.screen = name;
     if (name === 'camera') startPreview(); else stopPreview();
-    if (name === 'home') { clearResultTimer(); state.shots = []; startHomeRotation(); } else stopHomeRotation();
+    if (name === 'home') {
+      clearResultTimer(); state.shots = [];
+      const sp = seasonal(); if (sp && state.theme !== sp.id) { state.theme = sp.id; buildTemplateGrid(); } // pelanggan berikutnya langsung melihat tema hari spesial
+      startHomeRotation();
+    } else stopHomeRotation();
     resetIdle();
   }
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
@@ -69,7 +73,8 @@
     stopHomeRotation();
     const box = $('homePreview');
     const step = () => {
-      const [l, t] = homeDemo[homeIdx++ % homeDemo.length];
+      const sp = seasonal(), demo = sp ? [['single', sp.id]].concat(homeDemo) : homeDemo;
+      const [l, t] = demo[homeIdx++ % demo.length];
       const c = PB.compose(document.createElement('canvas'), { layout: l, theme: t, texts: texts(), scale: .3 });
       c.style.opacity = 0; box.appendChild(c);
       requestAnimationFrame(() => requestAnimationFrame(() => { c.style.opacity = 1; }));
@@ -108,8 +113,20 @@
       $('layoutTabs').appendChild(b);
     });
   }
-  const TPL_CATS = [['all', 'Semua'], ['tren', 'Tren & Lucu'], ['tech', 'Teknologi / IT'], ['tahunbaru', 'Tahun Baru & Natal'], ['elegan', 'Elegan & Minimal'], ['seru', 'Seru & Warna']];
-  const BG_CATS = [['all', 'Semua'], ['studio', 'Studio'], ['estetik', 'Estetik'], ['tech', 'Teknologi'], ['tahunbaru', 'Tahun Baru'], ['kota', 'Kota & Alam'], ['custom', 'Kustom']];
+  const TPL_CATS = [['all', 'Semua'], ['spesial', '🎉 Hari Spesial'], ['tren', 'Tren & Lucu'], ['tech', 'Teknologi / IT'], ['elegan', 'Elegan & Minimal'], ['seru', 'Seru & Warna']];
+  const BG_CATS = [['all', 'Semua'], ['studio', 'Studio'], ['estetik', 'Estetik'], ['tech', 'Teknologi'], ['spesial', 'Hari Spesial'], ['kota', 'Kota & Alam'], ['custom', 'Kustom']];
+  const catOf = c => (c === 'tahunbaru' ? 'spesial' : c);
+  /* Template musiman (mis. Hari Ibu 10–24 Des) tampil paling depan & bertanda */
+  function inSeason(t) {
+    if (!t.season) return false;
+    const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(), [a, b] = t.season;
+    return a <= b ? md >= a && md <= b : md >= a || md <= b;
+  }
+  function themeList(cat) {
+    const list = PB.THEMES.filter(t => cat === 'all' || catOf(t.cat) === cat);
+    return list.filter(inSeason).concat(list.filter(t => !inSeason(t)));
+  }
+  const seasonal = () => PB.THEMES.find(inSeason);
   let tplCat = 'all', reviewCat = 'all', bgCat = 'all';
 
   function buildCats(boxId, cats, current, onPick) {
@@ -143,9 +160,9 @@
     buildCats('tplCats', TPL_CATS, tplCat, id => { tplCat = id; buildTemplateGrid(); });
     const grid = $('templateGrid'); grid.innerHTML = '';
     const jobs = [];
-    PB.THEMES.filter(t => tplCat === 'all' || t.cat === tplCat).forEach(t => {
+    themeList(tplCat).forEach(t => {
       const card = document.createElement('button');
-      card.className = 'tpl-card' + (t.id === state.theme ? ' active' : '');
+      card.className = 'tpl-card' + (t.id === state.theme ? ' active' : '') + (inSeason(t) ? ' season' : '');
       const holder = document.createElement('div'); holder.className = 'thumb-holder';
       holder.style.aspectRatio = (layout().cw || 1200) + '/' + (layout().ch || 1800);
       card.appendChild(holder);
@@ -271,10 +288,10 @@
     return cloneCanvas(PB.getBackgroundCanvas(bg, 160, 160));
   }
   function bgCategory(bg) {
-    if (bg.cat) return bg.cat;
+    if (bg.cat) return catOf(bg.cat);
     if (bg.img) return 'custom';
     return ({ 'studio-orange': 'studio', 'studio-white': 'studio', 'studio-dark': 'studio', bokeh: 'estetik', synth: 'estetik',
-      sunset: 'kota', pastel: 'estetik', aurora: 'kota', tech: 'tech', snow: 'tahunbaru' })[bg.id] || 'basic';
+      sunset: 'kota', pastel: 'estetik', aurora: 'kota', tech: 'tech', snow: 'spesial' })[bg.id] || 'basic';
   }
   function buildBgGrid() {
     buildCats('bgCats', BG_CATS, bgCat, id => { bgCat = id; buildBgGrid(); });
@@ -344,7 +361,7 @@
     buildCats('reviewCats', TPL_CATS, reviewCat, id => { reviewCat = id; buildReviewTemplates(); });
     const box = $('reviewTemplates'); box.innerHTML = '';
     const jobs = [];
-    PB.THEMES.filter(t => reviewCat === 'all' || t.cat === reviewCat).forEach(t => {
+    themeList(reviewCat).forEach(t => {
       const b = document.createElement('button'); b.className = t.id === state.theme ? 'active' : '';
       const holder = document.createElement('div'); holder.className = 'thumb-holder';
       holder.style.aspectRatio = (layout().cw || 1200) + '/' + (layout().ch || 1800);

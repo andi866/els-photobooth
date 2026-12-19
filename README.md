@@ -6,8 +6,8 @@ dengan template modern dan latar virtual, lalu **scan QR code** untuk mengunduh 
 ## Fitur
 
 - **8 tata letak** — cetak 4R 1200×1800 px (4×6 inci @300 dpi): Single, 4-Cut Strip (ala Korea), Photo Strip, Grid 2×2, Love (foto bentuk hati), Polaroid; **Story IG 1080×1920 (9:16)**: Story 1 foto, Story 4 foto
-- **30 template** dalam 5 kategori (filter di layar pilih template & tab Frame): Tren & Lucu (Seoul 4-Cut, Doodle, Pita Pink, Y2K, Scrapbook, Love Story, Awan Pastel), **Teknologi / IT** (Kode Terminal, Sirkuit Emas, Gamer RGB, Pixel 8-Bit, Cyber Hologram, Komputer Retro, Tech Futuristik), **Tahun Baru & Natal** (Happy New Year Emas, Kembang Api, Countdown 00:00, Pesta Tahun Baru, Imlek, Natal & Tahun Baru — tahun otomatis), Elegan & Minimal (Oranye Elegan, Aesthetic Hitam, Minimal Putih, Gold Luxe, Retro Film, Bunga Estetik), Seru & Warna (Neon, Pastel, Confetti Party, Pop Art Komik). Semua digambar di kode, tanpa aset berhak cipta
-- **Latar virtual dengan AI** (MediaPipe Selfie Segmenter, di browser) — **28 latar** dalam kategori Studio (Oranye/Putih/Gelap/Krem/Sage/Biru), Estetik (Bokeh, Neon Retro, Pastel, Awan Pastel, Retro 70an, Kotak Retro, Lampu Tumblr, Sakura), Teknologi (Tech Lab, Kode Matrix, Ruang Server, Papan Sirkuit, Hologram, Gaming RGB), Tahun Baru (Kembang Api, Konfeti Emas, Malam Natal), Kota & Alam (Langit Senja, Aurora, Kota Malam), Blur — plus **latar kustom** yang bisa diunggah admin
+- **46 template** dalam 5 kategori: 🎉 **Hari Spesial** (Hari Ibu · Bunga & Elegan, Ulang Tahun, Valentine, Ramadan, Idul Fitri, HUT RI, Wisuda, Imlek, Natal, 4 tema Tahun Baru — tema musiman otomatis tampil paling depan & terpilih, mis. Hari Ibu 10–24 Des), Tren & Lucu (Seoul 4-Cut, Doodle, Pita Pink, Y2K, Scrapbook, Love Story, Awan Pastel, Cover Majalah, Tiket Perjalanan, Struk Belanja, Kaca Estetik), Teknologi / IT (Kode Terminal, Sirkuit Emas, Gamer RGB, Pixel 8-Bit, Cyber Hologram, Komputer Retro, Tech Futuristik, Blueprint, Keyboard Keycap), Elegan & Minimal (Oranye Elegan, Aesthetic Hitam, Minimal Putih, Gold Luxe, Retro Film, Bunga Estetik, Marmer Emas, Earth Tone), Seru & Warna (Neon, Pastel, Confetti Party, Pop Art Komik). Semua digambar di kode, tanpa aset berhak cipta
+- **Latar virtual dengan AI** (MediaPipe Selfie Multiclass, di browser; tepi disempurnakan guided filter + light wrap + bayangan lembut) — **46 latar**: Studio, Estetik (kafe, perpustakaan, galaksi, marmer, holografik, sakura, dll.), Teknologi (toko gadget, ruang server, matrix, dll.), Hari Spesial (Hari Ibu, Lentera Ramadan, Merah Putih, Kembang Api, dll.), Kota & Alam (pantai, gunung, taman bunga, kota malam) — plus **latar kustom** dari admin
 - **8 filter**: Normal, Cerah, Hitam Putih, Hangat, Sejuk, Vintage, Dramatis, Lembut
 - Kamera menampilkan gambar asli yang tajam; **latar, frame & filter dipilih SETELAH foto** di layar editor (tab Latar / Frame / Filter) tanpa foto ulang
 - **Logo resmi ELS.ID** dipakai bawaan di semua template (warna otomatis: oranye asli / putih / emas sesuai tema); bisa diganti di ⚙
@@ -29,6 +29,9 @@ js/logo-data.js       logo ELS.ID bawaan (data URL, aman untuk kanvas)
 js/backgrounds.js     latar virtual + filter
 js/backgrounds-extra.js  latar tambahan: studio, estetik, teknologi, tahun baru, kota
 js/themes-extra.js    template tambahan: IT/teknologi, tahun baru, imlek, dll.
+js/themes-more.js     template: hari spesial (ultah, valentine, ramadan, lebaran, HUT RI, wisuda), majalah, tiket, struk, dll.
+js/themes-special.js  template Hari Ibu + jadwal musim tema spesial
+js/backgrounds-more.js  latar: kafe, perpustakaan, pantai, gunung, toko gadget, Hari Ibu, Ramadan, dll.
 js/themes.js          tata letak + template + penyusun foto akhir
 js/camera.js          kamera + segmentasi orang/latar
 js/app.js             alur layar, QR, upload, cetak, admin
