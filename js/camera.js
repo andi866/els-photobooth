@@ -27,7 +27,8 @@
   async function start() {
     stop();
     // 'max' = minta resolusi setinggi mungkin; browser memilih yang paling mendekati spek kamera
-    const [w, h] = (!S.resolution || S.resolution === 'max') ? [4096, 3072] : S.resolution.split('x').map(Number);
+    // HP: 1920×1440 sudah setajam kamera depan/belakang via browser & jauh lebih ringan (iPhone bisa memberi 12 MP yang memberatkan)
+    const [w, h] = (!S.resolution || S.resolution === 'max') ? (IS_MOBILE ? [1920, 1440] : [4096, 3072]) : S.resolution.split('x').map(Number);
     const constraints = { audio: false, video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } } };
     const devId = cam.deviceId || (!IS_MOBILE && S.cameraId) || '';
     if (devId) constraints.video.deviceId = { exact: devId };
@@ -346,5 +347,6 @@
     return out;
   }
 
+  cam.mirrored = mirrored;
   Object.assign(window.PB, { cam, seg, camera: { start, stop, flip, listCameras, loadSegmenter, renderPreview, capture, maskFor, composite } });
 })();

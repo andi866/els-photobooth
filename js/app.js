@@ -14,7 +14,8 @@
   const filterObj = () => PB.FILTERS.find(f => f.id === state.filter) || PB.FILTERS[0];
   const EFFECTS = () => (PB.EFFECTS && PB.EFFECTS.length ? PB.EFFECTS : [{ id: 'none', name: 'Tanpa Efek', apply: c => c }]);
   const effectObj = () => EFFECTS().find(e => e.id === state.effect) || EFFECTS()[0];
-  const texts = () => ({ brand: S.brand, title: S.title, footer: S.footer, hashtag: S.hashtag, logo: logoImg });
+  const texts = () => ({ brand: S.brand, title: S.title, footer: S.footer, hashtag: S.hashtag, logo: logoImg, promoTitle: S.promoTitle || '', promoSub: S.promoSub || '' });
+  const MOBILE = PB.cam.isMobile;
   const canvasSize = () => { const L = layout(); return [L.cw || 1200, L.ch || 1800]; };
 
   /* ---------- util ---------- */
@@ -56,6 +57,7 @@
 
   /* ---------- navigasi ---------- */
   function show(name) {
+    if (!auth && name !== 'login') name = 'login'; // wajib login
     document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-' + name));
     state.screen = name;
     if (name === 'camera') startPreview(); else stopPreview();
@@ -85,16 +87,17 @@
     const pick = [];
     const add = (l, t) => { if (PB.THEMES.find(x => x.id === t) && !pick.find(p => p[1] === t)) pick.push([l, t]); };
     if (sp) add('strip4', sp.id);
-    PB.THEMES.filter(t => /^t-/.test(t.id)).slice(0, 6).forEach((t, i) => add(['story', 'strip4', 'single', 'grid', 'story4', 'polaroid'][i % 6], t.id));
+    ['els-post', 'els-promo'].forEach((t, i) => add(i ? 'single' : 'story', t));
+    PB.THEMES.filter(t => /^t-/.test(t.id)).slice(0, MOBILE ? 3 : 5).forEach((t, i) => add(['story', 'strip4', 'single', 'grid', 'story4', 'polaroid'][i % 6], t.id));
     [['strip4', 'korea'], ['story4', 'doodle'], ['heart', 'coquette'], ['strip4', 'y2k'], ['grid', 'scrapbook'], ['story', 'noir'], ['single', 'els-orange'],
-      ['strip', 'neon'], ['polaroid', 'film'], ['strip4', 'party'], ['story', 'tech'], ['heart', 'love']].forEach(([l, t]) => add(l, t));
+      ['strip', 'neon'], ['polaroid', 'film'], ['strip4', 'party'], ['story', 'tech'], ['heart', 'love']].slice(0, MOBILE ? 5 : 12).forEach(([l, t]) => add(l, t));
     const half = Math.ceil(pick.length / 2);
     [[$('mqRow1'), pick.slice(0, half)], [$('mqRow2'), pick.slice(half)]].forEach(([row, items]) => {
       row.innerHTML = '';
       const a = items.map(() => document.createElement('canvas')), b = items.map(() => document.createElement('canvas'));
       a.concat(b).forEach(c => row.appendChild(c));
       renderLazy('mq' + row.id, items.map(([l, t], i) => () => {
-        PB.compose(a[i], { layout: l, theme: t, texts: texts(), scale: .16 });
+        PB.compose(a[i], { layout: l, theme: t, texts: texts(), scale: MOBILE ? .12 : .15 });
         b[i].width = a[i].width; b[i].height = a[i].height; b[i].getContext('2d').drawImage(a[i], 0, 0);
       }));
     });
@@ -146,7 +149,7 @@
       $('layoutTabs').appendChild(b);
     });
   }
-  const TPL_CATS = [['all', 'Semua'], ['spesial', '🎉 Hari Spesial'], ['judul', '✍️ Judul Kekinian'], ['tren', 'Tren & Lucu'], ['tech', 'Teknologi / IT'], ['elegan', 'Elegan & Minimal'], ['seru', 'Seru & Warna']];
+  const TPL_CATS = [['all', 'Semua'], ['els', '🧡 ELS.ID'], ['spesial', '🎉 Hari Spesial'], ['judul', '✍️ Judul Kekinian'], ['tren', 'Tren & Lucu'], ['tech', 'Teknologi / IT'], ['elegan', 'Elegan & Minimal'], ['seru', 'Seru & Warna']];
   const BG_CATS = [['all', 'Semua'], ['studio', 'Studio'], ['estetik', 'Estetik'], ['tech', 'Teknologi'], ['spesial', 'Hari Spesial'], ['kota', 'Kota & Alam'], ['custom', 'Kustom']];
   const catOf = c => (c === 'tahunbaru' ? 'spesial' : c);
   /* Template musiman (mis. Hari Ibu 10–24 Des) tampil paling depan & bertanda */
@@ -182,6 +185,14 @@
     };
     setTimeout(step, 0);
   }
+  /* Gambar thumbnail hanya saat terlihat di layar (hemat CPU, penting di iOS) */
+  function lazyVisible(el, job, root) {
+    if (!window.IntersectionObserver) { renderLazy('v' + Math.random(), [job]); return; }
+    const io = new IntersectionObserver(es => {
+      if (es.some(e => e.isIntersecting)) { io.disconnect(); setTimeout(() => { try { job(); } catch (e) { console.warn(e); } }, 0); }
+    }, { root: root || null, rootMargin: '300px' });
+    io.observe(el);
+  }
   const thumbCache = new Map();
   function templateThumb(layoutId, themeId) {
     const k = layoutId + '|' + themeId;
@@ -205,12 +216,11 @@
       };
       card.ondblclick = () => goCamera();
       grid.appendChild(card);
-      jobs.push(() => holder.appendChild(templateThumb(state.layout, t.id)));
+      const lay = state.layout; lazyVisible(card, () => { if (lay === state.layout && !holder.firstChild) holder.appendChild(templateThumb(lay, t.id)); });
     });
     $('tplPicked').textContent = `${themeName(state.theme)} · ${layout().name}`;
-    renderLazy('tpl', jobs);
   }
-  function goCamera() { state.raw = []; state.shots = []; state.clips = []; state.bg = 'none'; state.filter = 'normal'; state.effect = 'none'; state.stickers = []; show('camera'); }
+  function goCamera() { if (!MOBILE) PB.camera.loadSegmenter(); state.raw = []; state.shots = []; state.clips = []; state.bg = 'none'; state.filter = 'normal'; state.effect = 'none'; state.stickers = []; show('camera'); }
   $('btnToCamera').addEventListener('click', goCamera);
 
   /* ---------- KAMERA ---------- */
@@ -225,7 +235,7 @@
     if (h > availH) { h = availH; w = h * L.aspect; }
     w = Math.max(160, w); h = Math.max(160 / L.aspect, h);
     box.style.width = w + 'px'; box.style.height = h + 'px';
-    const iw = Math.min(1600, Math.round(w * Math.min(2, window.devicePixelRatio || 1)));
+    const iw = Math.min(1280, Math.round(w * Math.min(MOBILE ? 1.5 : 2, window.devicePixelRatio || 1)));
     pv.width = iw; pv.height = Math.round(iw / L.aspect);
   }
   window.addEventListener('resize', () => { if (state.screen === 'camera') sizePreview(); });
@@ -239,14 +249,28 @@
     $('camTitle').textContent = `${layout().name} · ${themeName(state.theme)}`;
     $('shotCounter').textContent = ''; $('countdown').textContent = ''; $('recBadge').hidden = true;
     renderThumbs(); updateFlip(); updateMode(); updateTimer();
+    attachPreview();
+  }
+  /* Kamera asli: tampilkan <video> langsung (GPU, ringan di iOS/Android). Mode demo: gambar ke kanvas. */
+  function attachPreview() {
+    if (pvRaf) cancelAnimationFrame(pvRaf); pvRaf = null;
+    const v = $('pvVideo'), live = PB.cam.ready && !PB.cam.demo && PB.cam.stream;
+    $('demoNote').hidden = !PB.cam.demo;
+    v.hidden = !live; pv.hidden = !!live;
+    if (live) {
+      if (v.srcObject !== PB.cam.stream) v.srcObject = PB.cam.stream;
+      v.classList.toggle('mirror', PB.cam.mirrored());
+      v.play().catch(() => {});
+      return;
+    }
     const loop = () => {
       if (PB.cam.ready) PB.camera.renderPreview(pvCtx, pv.width, pv.height, layout().aspect);
-      $('demoNote').hidden = !PB.cam.demo;
       pvRaf = requestAnimationFrame(loop);
+      if (PB.cam.ready && !PB.cam.demo && PB.cam.stream) attachPreview();
     };
     loop();
   }
-  function stopPreview() { if (pvRaf) cancelAnimationFrame(pvRaf); pvRaf = null; }
+  function stopPreview() { if (pvRaf) cancelAnimationFrame(pvRaf); pvRaf = null; const v = $('pvVideo'); if (v.srcObject) { v.pause(); v.srcObject = null; } }
 
   /* Mode Foto / Boomerang */
   function updateMode() {
@@ -281,7 +305,7 @@
       await PB.camera.flip();
       if (PB.cam.demo) toast('Kamera tidak bisa dibuka. Cek izin kamera.', 4000);
       else if (PB.cam.isMobile) toast(PB.cam.facing === 'user' ? 'Kamera depan 🤳' : 'Kamera belakang 📷', 1500);
-    } finally { b.disabled = false; updateFlip(); requestAnimationFrame(sizePreview); }
+    } finally { b.disabled = false; updateFlip(); attachPreview(); requestAnimationFrame(sizePreview); }
   });
 
   function renderThumbs() {
@@ -341,9 +365,10 @@
       await sleep(350);
       state.bg = 'none'; state.filter = 'normal'; state.effect = 'none'; state.stickers = [];
       state.comp = state.raw.slice(); state.shots = state.raw.slice();
-      // siapkan masker orang di belakang layar agar ganti latar terasa cepat
-      state.raw.forEach(p => PB.camera.maskFor(p).catch(() => {}));
       openEditor();
+      // siapkan masker orang di belakang layar (bergantian, setelah editor tampil) agar ganti latar terasa cepat
+      const raws = state.raw;
+      setTimeout(async () => { for (const p of raws) { if (state.raw !== raws) break; try { await PB.camera.maskFor(p); } catch (e) { break; } await sleep(30); } }, MOBILE ? 900 : 300);
     } finally { lockCam(false); }
   });
   $('btnCamBack').addEventListener('click', () => show('template'));
@@ -393,13 +418,13 @@
         const b = trayItem('', t.name, t.id === state.theme, async () => { state.theme = t.id; await buildFinal(); });
         const h = document.createElement('div'); h.className = 'thumb-holder'; h.style.aspectRatio = cw + '/' + ch;
         b.insertBefore(h, b.firstChild); row.appendChild(b);
-        jobs.push(() => h.appendChild(PB.compose(document.createElement('canvas'), { layout: state.layout, theme: t.id, photos: state.shots.map(p => smallFor(p)), filter: filterObj().css, texts: texts(), scale: sc })));
+        lazyVisible(b, () => { if (!h.firstChild) h.appendChild(PB.compose(document.createElement('canvas'), { layout: state.layout, theme: t.id, photos: state.shots.map(p => smallFor(p)), filter: filterObj().css, texts: texts(), scale: sc })); }, row);
       });
     } else if (tab === 'bg') {
       buildCats(cats, BG_CATS, bgCat, id => { bgCat = id; fillTray(); });
       backgrounds.filter(bg => { const c = bgCategory(bg); return c === 'basic' || bgCat === 'all' || c === bgCat; }).forEach(bg => {
         const b = trayItem('sq', bg.name, bg.id === state.bg, async () => { state.bg = bg.id; await refresh(); });
-        row.appendChild(b); jobs.push(() => b.insertBefore(bgThumb(bg), b.firstChild));
+        row.appendChild(b); lazyVisible(b, () => b.insertBefore(bgThumb(bg), b.firstChild), row);
       });
     } else if (tab === 'fx') {
       const sample = state.comp[0] && smallCopy(state.comp[0], 160);
@@ -482,11 +507,17 @@
     await buildFinal();
   }
 
+  let finalToken = 0;
   async function buildFinal() {
     await PB.fontsReady();
-    const c = PB.compose(document.createElement('canvas'), { layout: state.layout, theme: state.theme, photos: state.shots, filter: filterObj().css, texts: texts(), scale: 1 });
+    const tk = ++finalToken;
+    const c = PB.compose(document.createElement('canvas'), { layout: state.layout, theme: state.theme, photos: state.shots, filter: filterObj().css, texts: texts(), scale: MOBILE ? .7 : 1 });
     state.previewCanvas = c;
-    $('reviewImg').src = c.toDataURL('image/jpeg', .88);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); // lebih cepat dari toDataURL (iOS)
+    if (tk !== finalToken || !blob) return;
+    const img = $('reviewImg'), old = img.dataset.url;
+    img.src = img.dataset.url = URL.createObjectURL(blob);
+    if (old) setTimeout(() => URL.revokeObjectURL(old), 3000);
   }
 
   /* ---------- STIKER (geser, ukuran, putar) ---------- */
@@ -623,7 +654,7 @@
       $('btnDownloadVideo').hidden = true; $('resultVideo').hidden = true; $('resultImg').hidden = false;
       $('autoReset').textContent = '';
       state.videoBlob = null; state.finalBlob = null;
-      $('resultImg').src = $('reviewImg').src;
+      $('resultImg').removeAttribute('src');
       setQrState('loading', boom ? 'Membuat video…' : 'Menyiapkan QR…');
       await frame(); await frame();
       state.finalCanvas = exportCanvas(outScale());
@@ -723,6 +754,7 @@
     const res = await fetch(baseUrl(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
     const txt = await res.text();
     let j; try { j = JSON.parse(txt); } catch (e) { throw new Error('Respons server tidak valid (cek akses Web App: "Siapa saja").'); }
+    if (j.auth === false && payload.action !== 'login') { setTimeout(() => { logout(); toast(j.error || 'Sesi berakhir. Silakan login lagi.', 5000); }, 0); }
     if (!j.ok) throw new Error(j.error || 'Server menolak');
     return j;
   }
@@ -732,10 +764,11 @@
     if (!baseUrl()) { setQrState('error', '<b>QR belum aktif.</b><br>Admin: isi URL server di ⚙ Pengaturan.<br>Sementara, gunakan tombol Cetak / Unduh.'); return; }
     setQrState('loading', state.videoBlob ? 'Mengunggah foto & video…' : 'Menyiapkan QR…');
     try {
-      const payload = { action: 'upload', key: S.uploadKey, image: await blobToDataUrl(state.finalBlob), layout: state.layout, theme: state.theme };
+      const payload = { action: 'upload', token: auth && auth.token, key: S.uploadKey, image: await blobToDataUrl(state.finalBlob), layout: state.layout, theme: state.theme };
       if (state.videoBlob && state.videoBlob.size < 9e6) payload.video = await blobToDataUrl(state.videoBlob);
       const j = await postServer(payload);
       if (myId !== state.uploadId) return;
+      if (j.auth === false) throw new Error(j.error);
       drawQr((S.downloadPage || PB.DEFAULTS.downloadPage) + '?id=' + encodeURIComponent(j.id));
       setQrState('qr');
       $('qrNote').textContent = (payload.video && !j.video ? 'Video tersimpan di perangkat ini saja. ' : '') + (j.retentionDays ? `Foto${j.video ? ' & video' : ''} tersedia selama ${j.retentionDays} hari.` : '');
@@ -794,7 +827,7 @@
 
   async function fillSettings() {
     $('sGasUrl').value = S.gasUrl; $('sKey').value = S.uploadKey;
-    $('sBrand').value = S.brand; $('sTitle').value = S.title; $('sFooter').value = S.footer; $('sHashtag').value = S.hashtag;
+    $('sBrand').value = S.brand; $('sTitle').value = S.title; $('sFooter').value = S.footer; $('sHashtag').value = S.hashtag; $('sPromoTitle').value = S.promoTitle || ''; $('sPromoSub').value = S.promoSub || '';
     $('sLogoPreview').src = S.logo || '';
     $('sRes').value = S.resolution || 'max'; $('sQuality').value = S.quality || 'cam';
     $('sCountdown').value = S.countdown; $('sReset').value = S.resetSeconds;
@@ -846,7 +879,7 @@
     const camChanged = S.cameraId !== $('sCamera').value || S.resolution !== $('sRes').value;
     Object.assign(S, {
       gasUrl: $('sGasUrl').value.trim(), uploadKey: $('sKey').value.trim(),
-      brand: $('sBrand').value.trim(), title: $('sTitle').value.trim(), footer: $('sFooter').value.trim(), hashtag: $('sHashtag').value.trim(),
+      brand: $('sBrand').value.trim(), title: $('sTitle').value.trim(), footer: $('sFooter').value.trim(), hashtag: $('sHashtag').value.trim(), promoTitle: $('sPromoTitle').value.trim(), promoSub: $('sPromoSub').value.trim(),
       logo: $('sLogoPreview').getAttribute('src') || '',
       cameraId: $('sCamera').value, resolution: $('sRes').value, quality: $('sQuality').value,
       countdown: Math.min(10, Math.max(1, +$('sCountdown').value || 3)), resetSeconds: Math.min(600, Math.max(20, +$('sReset').value || 90)),
@@ -857,6 +890,153 @@
     await loadLogo(); refreshHomeBrand(); buildMarquee(); buildTemplateGrid();
     if (camChanged && PB.cam.ready) { await PB.camera.start(); updateFlip(); }
     modal.hidden = true; toast('Pengaturan disimpan ✓');
+  });
+
+  /* ---------- LOGIN & AKUN ---------- */
+  const AUTH_KEY = 'elspb-auth';
+  var auth = (() => { // { token, user }
+    try {
+      const a = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null');
+      if (!a || !a.token) return null;
+      const d = JSON.parse(atob(a.token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/')));
+      return d.e > Date.now() ? a : null;
+    } catch (e) { return null; }
+  })();
+  function setAuth(a) {
+    auth = a;
+    try { if (a) localStorage.setItem(AUTH_KEY, JSON.stringify(a)); else localStorage.removeItem(AUTH_KEY); } catch (e) { /* abaikan */ }
+    refreshAccount();
+  }
+  const api = (action, extra) => postServer(Object.assign({ action, token: auth && auth.token }, extra || {}));
+  let setupMode = false;
+  function refreshLoginBrand() {
+    const src = S.logo || PB.DEFAULT_LOGO;
+    $('loginLogo').innerHTML = src ? `<img src="${src}" alt="ELS.ID">` : '';
+  }
+  function setSetupMode(on) {
+    setupMode = on;
+    $('setupFields').hidden = !on;
+    $('lgKeyWrap').hidden = !on || !!S.uploadKey; // perangkat yang sudah punya kunci tidak perlu mengetik lagi
+    $('loginSub').textContent = on ? 'Buat akun Super Admin pertama' : 'Masuk dengan akun cabang';
+    $('btnLogin').textContent = on ? 'Buat Super Admin' : 'Masuk';
+    $('btnSetupToggle').textContent = on ? '← Kembali ke login' : 'Belum ada akun? Buat Super Admin pertama';
+    $('lgPass').autocomplete = on ? 'new-password' : 'current-password';
+    $('loginErr').textContent = '';
+  }
+  function showLogin() {
+    show('login'); setSetupMode(false);
+    $('btnSetupToggle').hidden = true;
+    api('status').then(j => { $('btnSetupToggle').hidden = !j.needsSetup; if (j.needsSetup) setSetupMode(true); }).catch(() => {});
+  }
+  $('btnSetupToggle').addEventListener('click', () => setSetupMode(!setupMode));
+  $('loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = $('loginErr'), btn = $('btnLogin'); err.textContent = '';
+    const username = $('lgUser').value.trim().toLowerCase(), password = $('lgPass').value;
+    if (!username || !password) { err.textContent = 'Isi username dan kata sandi'; return; }
+    btn.disabled = true; const label = btn.textContent; btn.textContent = 'Memeriksa…';
+    try {
+      const j = setupMode
+        ? await api('bootstrap', { key: $('lgKey').value.trim() || S.uploadKey, username, password, name: $('lgName').value.trim() })
+        : await api('login', { username, password });
+      $('lgPass').value = ''; $('lgKey').value = '';
+      setAuth({ token: j.token, user: j.user });
+      show('home'); toast(`Halo, ${j.user.name}! 👋`);
+    } catch (x) { err.textContent = /fetch|network/i.test(x.message || '') ? 'Tidak ada koneksi internet' : x.message; }
+    finally { btn.disabled = false; btn.textContent = label; }
+  });
+  function refreshAccount() {
+    const u = auth && auth.user;
+    $('accBranch').textContent = u ? (u.role === 'super' ? 'Super Admin' : u.branch) : 'Akun';
+  }
+  async function verifySession() {
+    try { const j = await api('me'); setAuth({ token: auth.token, user: j.user }); }
+    catch (e) { /* offline: tetap pakai sesi tersimpan; sesi tidak sah ditangani postServer */ }
+  }
+  function logout() {
+    setAuth(null);
+    document.querySelectorAll('.modal').forEach(m => { m.hidden = true; });
+    showLogin();
+  }
+  $('btnAccount').addEventListener('click', () => {
+    const u = auth && auth.user; if (!u) return;
+    $('accName').textContent = u.name;
+    $('accInfo').textContent = `@${u.username} · ${u.role === 'super' ? 'Super Admin' : 'Cabang ' + u.branch}`;
+    $('btnManageUsers').hidden = u.role !== 'super';
+    $('pwForm').hidden = true;
+    $('accountModal').hidden = false;
+  });
+  $('btnLogout').addEventListener('click', () => { logout(); toast('Sudah keluar'); });
+  $('btnChangePw').addEventListener('click', () => { $('pwForm').hidden = !$('pwForm').hidden; });
+  $('pwForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    if ($('pwNew').value !== $('pwNew2').value) { toast('Kata sandi baru tidak sama'); return; }
+    try {
+      const j = await api('changePassword', { oldPassword: $('pwOld').value, newPassword: $('pwNew').value });
+      setAuth({ token: j.token, user: j.user });
+      ['pwOld', 'pwNew', 'pwNew2'].forEach(id => { $(id).value = ''; });
+      $('pwForm').hidden = true; toast('Kata sandi diganti ✓ (perangkat lain akan diminta login ulang)', 4500);
+    } catch (x) { toast(x.message, 4000); }
+  });
+
+  /* Super Admin: kelola akun cabang */
+  let branchList = [], editing = null;
+  $('btnManageUsers').addEventListener('click', () => { $('accountModal').hidden = true; $('usersModal').hidden = false; loadUsers(); });
+  async function loadUsers() {
+    $('userList').innerHTML = '<p class="muted">Memuat…</p>';
+    try {
+      const j = await api('listUsers');
+      branchList = j.branches || [];
+      $('ufBranch').innerHTML = branchList.map(b => `<option>${escapeHtml(b)}</option>`).join('');
+      $('branchText').value = branchList.join('\n');
+      $('userList').innerHTML = '';
+      j.users.forEach(u => {
+        const row = document.createElement('div'); row.className = 'user-row';
+        row.innerHTML = `<div><b>${escapeHtml(u.name)}${u.role === 'super' ? '<span class="tag">SUPER</span>' : ''}${u.active ? '' : '<span class="tag off">NONAKTIF</span>'}</b>
+          <small>@${escapeHtml(u.username)} · ${escapeHtml(u.branch)}${u.lastLogin ? ' · login ' + new Date(u.lastLogin).toLocaleDateString('id-ID') : ''}</small></div>
+          <div class="ur-act"><button class="btn btn-ghost sm" data-e>Ubah</button>${u.username === auth.user.username ? '' : '<button class="btn btn-ghost sm" data-d>Hapus</button>'}</div>`;
+        row.querySelector('[data-e]').onclick = () => editUser(u);
+        const d = row.querySelector('[data-d]');
+        if (d) d.onclick = async () => {
+          if (!confirm(`Hapus akun @${u.username}? Perangkat yang memakai akun ini akan keluar.`)) return;
+          try { await api('deleteUser', { username: u.username }); toast('Akun dihapus'); loadUsers(); } catch (x) { toast(x.message); }
+        };
+        $('userList').appendChild(row);
+      });
+      editUser(null);
+      api('stats').then(st => {
+        $('statsBox').innerHTML = `<span>Foto ${st.days} hari terakhir: <b>${st.total}</b></span>` +
+          Object.keys(st.perBranch).sort().map(b => `<span>${escapeHtml(b)}: <b>${st.perBranch[b]}</b></span>`).join('');
+      }).catch(() => { $('statsBox').innerHTML = ''; });
+    } catch (x) { $('userList').innerHTML = `<p class="muted">${escapeHtml(x.message)}</p>`; }
+  }
+  function editUser(u) {
+    editing = u;
+    $('ufTitle').textContent = u ? `✏️ Ubah @${u.username}` : '➕ Tambah akun';
+    $('ufUser').value = u ? u.username : ''; $('ufUser').disabled = !!u;
+    $('ufName').value = u ? u.name : '';
+    $('ufRole').value = u ? u.role : 'cabang';
+    if (u && u.role !== 'super') $('ufBranch').value = u.branch;
+    $('ufPass').value = ''; $('ufPwHint').textContent = u ? '(kosongkan jika tidak diganti)' : '(min. 6)';
+    $('ufActive').checked = u ? u.active : true;
+    $('ufReset').hidden = !u;
+    $('ufBranch').disabled = $('ufRole').value === 'super';
+  }
+  $('ufRole').addEventListener('change', () => { $('ufBranch').disabled = $('ufRole').value === 'super'; });
+  $('ufReset').addEventListener('click', () => editUser(null));
+  $('userForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = $('ufSave'); btn.disabled = true;
+    try {
+      await api('saveUser', { username: $('ufUser').value.trim().toLowerCase(), name: $('ufName').value.trim(), role: $('ufRole').value,
+        branch: $('ufBranch').value, password: $('ufPass').value || undefined, active: $('ufActive').checked });
+      toast(editing ? 'Akun diperbarui ✓' : 'Akun dibuat ✓'); loadUsers();
+    } catch (x) { toast(x.message, 4000); }
+    finally { btn.disabled = false; }
+  });
+  $('btnSaveBranches').addEventListener('click', async () => {
+    try { await api('setBranches', { branches: $('branchText').value.split('\n') }); toast('Daftar cabang disimpan ✓'); loadUsers(); }
+    catch (x) { toast(x.message); }
   });
 
   /* ---------- init ---------- */
@@ -883,20 +1063,23 @@
       $('homeSub').innerHTML = 'Pilih frame, foto atau boomerang, tambah stiker, lalu <b>simpan ke HP</b> — gratis!';
       $('homeStep3').textContent = '📲 Simpan ke HP';
     }
+    const eo = PB.THEMES.find(t => t.id === 'els-orange'); if (eo) eo.cat = 'els';
     await loadLogo();
-    refreshHomeBrand();
+    refreshHomeBrand(); refreshLoginBrand();
+    if (!auth) showLogin();
+    else { show('home'); refreshAccount(); verifySession(); }
     await PB.fontsReady();
     const sp = seasonal(); if (sp) state.theme = sp.id;
     buildLayoutTabs(); buildTemplateGrid();
     buildMarquee();
     await loadCustomBackgrounds();
-    show('home');
+    if (auth && state.screen === 'home') show('home');
     keepAwake();
     if (PB.keyFromLink) toast('Kunci server tersimpan ✓', 5000);
-    PB.camera.loadSegmenter(); // muat AI latar di belakang layar (dipakai setelah foto)
+    // AI latar dimuat saat dibutuhkan (PC: saat buka kamera, HP: setelah foto) agar awal aplikasi ringan
     if (PB.stickersReady) PB.stickersReady.then(() => { Object.keys(stkSrc).forEach(k => delete stkSrc[k]); }).catch(() => {});
     // panaskan efek sekali (panggilan pertama lebih lambat)
-    setTimeout(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 240; c.getContext('2d').fillRect(0, 0, 320, 240);
+    if (!MOBILE) setTimeout(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 240; c.getContext('2d').fillRect(0, 0, 320, 240);
       EFFECTS().forEach((fx, i) => { try { fx.apply(c, i); } catch (e) { /* abaikan */ } }); }, 4000);
   }
   window.PBApp = { state, show, compose: () => buildFinal(), openEditor, goResult };

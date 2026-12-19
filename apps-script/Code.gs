@@ -13,6 +13,12 @@
  *   FOLDER_ID       folder Drive tempat foto (dibuat otomatis oleh setup)
  *   RETENTION_DAYS  lama foto disimpan sebelum dihapus otomatis (bawaan 7)
  *   BRAND           nama yang tampil di halaman download (bawaan "ELS")
+ *   USERS           akun login (JSON; kata sandi di-hash + salt) — dikelola Super Admin dari aplikasi
+ *   BRANCHES        daftar cabang (JSON) — bisa diubah Super Admin
+ *   AUTH_SECRET     kunci tanda tangan sesi (dibuat otomatis)
+ *
+ * Akun: Super Admin pertama dibuat dari layar login aplikasi ("Buat Super Admin") dengan UPLOAD_KEY.
+ * Setelah itu Super Admin membuat akun tiap cabang. Upload foto wajib login (atau UPLOAD_KEY).
  */
 
 var MAX_BASE64 = 15 * 1024 * 1024; // ±11 MB gambar
@@ -33,17 +39,170 @@ function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-/* ---------- Upload dari kiosk ---------- */
+/* ---------- Akun & sesi ---------- */
+var BRANCHES_DEFAULT = ['Purwokerto', 'Yogya', 'Solo', 'Semarang', 'Tegal', 'Babarsari', 'Madiun', 'Gejayan', 'Pekalongan'];
+var SESSION_DAYS = 30;
+
+function branches_() {
+  try { var b = JSON.parse(props_().getProperty('BRANCHES') || 'null'); if (b && b.length) return b; } catch (e) { /* bawaan */ }
+  return BRANCHES_DEFAULT.slice();
+}
+function users_() { try { return JSON.parse(props_().getProperty('USERS') || '{}'); } catch (e) { return {}; } }
+function saveUsers_(u) { props_().setProperty('USERS', JSON.stringify(u)); }
+function hasSuper_(u) { u = u || users_(); return Object.keys(u).some(function (k) { return u[k].role === 'super' && u[k].active !== false; }); }
+function secret_() {
+  var p = props_(), s = p.getProperty('AUTH_SECRET');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('AUTH_SECRET', s); }
+  return s;
+}
+function hex_(bytes) { var o = ''; for (var i = 0; i < bytes.length; i++) o += ('0' + ((bytes[i] + 256) % 256).toString(16)).slice(-2); return o; }
+function hashPw_(pw, salt) {
+  var h = salt + '|' + pw;
+  for (var i = 0; i < 300; i++) h = hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h + '|' + salt, Utilities.Charset.UTF_8));
+  return h;
+}
+function b64u_(str) { return Utilities.base64EncodeWebSafe(str, Utilities.Charset.UTF_8).replace(/=+$/, ''); }
+function sign_(payload) { return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, secret_())).replace(/=+$/, ''); }
+function makeToken_(username, u) {
+  var payload = JSON.stringify({ u: username, v: u.ver || 1, e: Date.now() + SESSION_DAYS * 86400000 });
+  return b64u_(payload) + '.' + sign_(payload);
+}
+/* Token sah → data akun (tanpa hash), selain itu null */
+function auth_(token) {
+  if (!token || typeof token !== 'string' || token.indexOf('.') < 0) return null;
+  var parts = token.split('.'), payload;
+  try { payload = Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString('UTF-8'); } catch (e) { return null; }
+  if (sign_(payload) !== parts[1]) return null;
+  var d; try { d = JSON.parse(payload); } catch (e) { return null; }
+  if (!d || d.e < Date.now()) return null;
+  var u = users_()[d.u];
+  if (!u || u.active === false || (u.ver || 1) !== d.v) return null;
+  return publicUser_(d.u, u);
+}
+function publicUser_(username, u) {
+  return { username: username, name: u.name || username, role: u.role || 'cabang', branch: u.role === 'super' ? 'Semua cabang' : (u.branch || ''), active: u.active !== false, created: u.created || 0, lastLogin: u.lastLogin || 0 };
+}
+function cleanName_(s) { return String(s || '').toLowerCase().trim(); }
+function validUsername_(s) { return /^[a-z0-9._-]{3,30}$/.test(s); }
+function validPw_(s) { return typeof s === 'string' && s.length >= 6 && s.length <= 100; }
+function setPw_(u, pw) { u.salt = Utilities.getUuid().replace(/-/g, ''); u.hash = hashPw_(pw, u.salt); u.ver = (u.ver || 0) + 1; }
+
+/* Gagal login berulang → kunci 15 menit per akun */
+function loginLocked_(username) { return Number(CacheService.getScriptCache().get('lf_' + username) || 0) >= 6; }
+function loginFail_(username) {
+  var c = CacheService.getScriptCache(), k = 'lf_' + username;
+  c.put(k, String(Number(c.get(k) || 0) + 1), 900);
+}
+
+function handleAuth_(body) {
+  var act = body.action, lock;
+  if (act === 'status') return { ok: true, needsSetup: !hasSuper_(), branches: branches_() };
+
+  if (act === 'bootstrap') { // Super Admin pertama — wajib UPLOAD_KEY
+    var key = props_().getProperty('UPLOAD_KEY');
+    if (!key || body.key !== key) return { ok: false, error: 'Kunci setup salah' };
+    lock = LockService.getScriptLock(); lock.waitLock(10000);
+    try {
+      var all = users_();
+      if (hasSuper_(all)) return { ok: false, error: 'Super Admin sudah ada. Silakan login.' };
+      var un = cleanName_(body.username);
+      if (!validUsername_(un)) return { ok: false, error: 'Username 3–30 huruf kecil/angka (boleh . _ -)' };
+      if (!validPw_(body.password)) return { ok: false, error: 'Kata sandi minimal 6 karakter' };
+      var nu = { name: String(body.name || un).slice(0, 60), role: 'super', branch: '', active: true, created: Date.now() };
+      setPw_(nu, body.password); all[un] = nu; saveUsers_(all);
+      return { ok: true, token: makeToken_(un, nu), user: publicUser_(un, nu) };
+    } finally { lock.releaseLock(); }
+  }
+
+  if (act === 'login') {
+    var name = cleanName_(body.username);
+    if (loginLocked_(name)) return { ok: false, error: 'Terlalu banyak percobaan. Coba lagi 15 menit lagi.' };
+    var users = users_(), u = users[name];
+    if (!u || u.active === false || hashPw_(String(body.password || ''), u.salt) !== u.hash) {
+      loginFail_(name); return { ok: false, error: 'Username atau kata sandi salah' };
+    }
+    CacheService.getScriptCache().remove('lf_' + name);
+    u.lastLogin = Date.now(); saveUsers_(users);
+    return { ok: true, token: makeToken_(name, u), user: publicUser_(name, u), branches: branches_() };
+  }
+
+  var me = auth_(body.token);
+  if (!me) return { ok: false, auth: false, error: 'Sesi berakhir. Silakan login lagi.' };
+  if (act === 'me') return { ok: true, user: me, branches: branches_() };
+
+  if (act === 'changePassword') {
+    lock = LockService.getScriptLock(); lock.waitLock(10000);
+    try {
+      var us = users_(), mu = us[me.username];
+      if (hashPw_(String(body.oldPassword || ''), mu.salt) !== mu.hash) return { ok: false, error: 'Kata sandi lama salah' };
+      if (!validPw_(body.newPassword)) return { ok: false, error: 'Kata sandi baru minimal 6 karakter' };
+      setPw_(mu, body.newPassword); saveUsers_(us);
+      return { ok: true, token: makeToken_(me.username, mu), user: publicUser_(me.username, mu) };
+    } finally { lock.releaseLock(); }
+  }
+
+  // ---- khusus Super Admin ----
+  if (me.role !== 'super') return { ok: false, error: 'Khusus Super Admin' };
+  if (act === 'listUsers') {
+    var list = users_();
+    return { ok: true, branches: branches_(), users: Object.keys(list).sort().map(function (k) { return publicUser_(k, list[k]); }) };
+  }
+  if (act === 'saveUser') {
+    lock = LockService.getScriptLock(); lock.waitLock(10000);
+    try {
+      var db = users_(), id = cleanName_(body.username), isNew = !db[id];
+      if (!validUsername_(id)) return { ok: false, error: 'Username 3–30 huruf kecil/angka (boleh . _ -)' };
+      if (isNew && !validPw_(body.password)) return { ok: false, error: 'Kata sandi minimal 6 karakter' };
+      if (body.password && !validPw_(body.password)) return { ok: false, error: 'Kata sandi minimal 6 karakter' };
+      var role = body.role === 'super' ? 'super' : 'cabang';
+      if (role === 'cabang' && branches_().indexOf(body.branch) < 0) return { ok: false, error: 'Pilih cabang' };
+      if (id === me.username && (role !== 'super' || body.active === false)) return { ok: false, error: 'Tidak bisa menurunkan / menonaktifkan akun sendiri' };
+      var rec = db[id] || { created: Date.now() };
+      rec.name = String(body.name || id).slice(0, 60); rec.role = role; rec.branch = role === 'super' ? '' : body.branch;
+      var wasActive = rec.active !== false; rec.active = body.active !== false;
+      if (body.password) setPw_(rec, body.password);
+      else if (wasActive && !rec.active) rec.ver = (rec.ver || 1) + 1; // keluar paksa dari semua perangkat
+      db[id] = rec; saveUsers_(db);
+      return { ok: true, user: publicUser_(id, rec) };
+    } finally { lock.releaseLock(); }
+  }
+  if (act === 'deleteUser') {
+    var del = cleanName_(body.username);
+    if (del === me.username) return { ok: false, error: 'Tidak bisa menghapus akun sendiri' };
+    lock = LockService.getScriptLock(); lock.waitLock(10000);
+    try { var dd = users_(); delete dd[del]; saveUsers_(dd); return { ok: true }; } finally { lock.releaseLock(); }
+  }
+  if (act === 'setBranches') {
+    var bl = (body.branches || []).map(function (x) { return String(x).trim().slice(0, 40); }).filter(String);
+    if (!bl.length) return { ok: false, error: 'Daftar cabang kosong' };
+    props_().setProperty('BRANCHES', JSON.stringify(bl));
+    return { ok: true, branches: bl };
+  }
+  if (act === 'stats') { // jumlah foto per cabang selama masa simpan
+    var it = folder_().getFiles(), per = {}, total = 0;
+    while (it.hasNext()) {
+      var f = it.next(); if (/boomerang/.test(f.getName())) continue;
+      var br = ''; try { br = JSON.parse(f.getDescription() || '{}').branch || ''; } catch (e) { br = ''; }
+      br = br || 'Tanpa cabang'; per[br] = (per[br] || 0) + 1; total++;
+    }
+    return { ok: true, total: total, perBranch: per, days: retentionDays_() };
+  }
+  return { ok: false, error: 'Aksi tidak dikenal' };
+}
+
+/* ---------- Upload dari aplikasi ---------- */
 function doPost(e) {
   try {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var key = props_().getProperty('UPLOAD_KEY');
-    var trusted = !!key && body.key === key; // kiosk dengan kunci: tanpa batas
+    var keyOk = !!key && body.key === key;
 
-    if (body.action === 'ping') return json_({ ok: true, trusted: trusted, folder: folder_().getName(), retentionDays: retentionDays_() });
-    if (body.action !== 'upload') return json_({ ok: false, error: 'Aksi tidak dikenal' });
-    // Tanpa kunci tetap boleh, tapi dibatasi per jam agar tidak disalahgunakan
-    if (!trusted && !rateOk_()) return json_({ ok: false, error: 'Terlalu banyak foto dalam 1 jam. Coba lagi sebentar lagi.' });
+    if (body.action === 'ping') return json_({ ok: true, trusted: keyOk, folder: folder_().getName(), retentionDays: retentionDays_() });
+    if (body.action !== 'upload') return json_(handleAuth_(body));
+
+    // Wajib login (atau kunci kiosk lama)
+    var who = auth_(body.token);
+    if (!who && !keyOk) return json_({ ok: false, auth: false, error: 'Silakan login dulu untuk membuat QR.' });
 
     var b64 = String(body.image || '').replace(/^data:image\/[a-z]+;base64,/i, '');
     if (!b64) return json_({ ok: false, error: 'Gambar kosong' });
@@ -55,12 +214,13 @@ function doPost(e) {
     var isJpg = b0 === 0xFF && b1 === 0xD8, isPng = b0 === 0x89 && b1 === 0x50;
     if (!isJpg && !isPng) return json_({ ok: false, error: 'Format gambar tidak didukung' });
 
+    var branch = who ? (who.role === 'super' ? String(body.branch || 'Pusat') : who.branch) : 'Kiosk';
     var tz = Session.getScriptTimeZone() || 'Asia/Jakarta';
-    var name = 'ELS-' + Utilities.formatDate(new Date(), tz, 'yyyyMMdd-HHmmss') + '-' +
+    var name = 'ELS-' + branch.replace(/[^\w-]+/g, '') + '-' + Utilities.formatDate(new Date(), tz, 'yyyyMMdd-HHmmss') + '-' +
       Math.random().toString(36).slice(2, 7) + (isJpg ? '.jpg' : '.png');
     var file = folder_().createFile(Utilities.newBlob(bytes, isJpg ? 'image/jpeg' : 'image/png', name));
     var videoId = saveVideo_(body.video, name);
-    file.setDescription(JSON.stringify({ layout: body.layout || '', theme: body.theme || '', video: videoId }));
+    file.setDescription(JSON.stringify({ layout: body.layout || '', theme: body.theme || '', video: videoId, branch: branch, user: who ? who.username : 'kiosk' }));
 
     return json_({ ok: true, id: file.getId(), name: name, video: !!videoId, retentionDays: retentionDays_() });
   } catch (err) {

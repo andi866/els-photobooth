@@ -1,7 +1,8 @@
 /* Service worker ELS Photobooth: aplikasi terpasang + tetap jalan saat internet putus-sambung.
-   - File aplikasi (HTML/JS/CSS): ambil dari jaringan dulu (selalu versi terbaru), cadangan dari cache.
+   - Halaman (HTML): jaringan dulu (maks. 3 dtk), cadangan dari cache → selalu versi terbaru tanpa menunggu lama.
+   - JS/CSS/gambar berversi (?v=…): langsung dari cache (berkas tak pernah berubah untuk versi yang sama) → buka instan di iOS/Android.
    - Font, pustaka QR & model AI latar (besar): cache dulu → cepat & hemat kuota. */
-const VER = 'elsbooth-v6';
+const VER = 'elsbooth-v7';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VER).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -25,8 +26,17 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (new URL(url).origin !== self.location.origin) return; // server QR (Apps Script) tidak di-cache
-  e.respondWith(fetch(req).then(res => {
-    if (res.ok) { const cp = res.clone(); caches.open(VER).then(c => c.put(req, cp)); }
-    return res;
-  }).catch(() => caches.match(req, { ignoreSearch: false }).then(r => r || caches.match(req, { ignoreSearch: true }))));
+  const put = res => { if (res.ok) { const cp = res.clone(); caches.open(VER).then(c => c.put(req, cp)); } return res; };
+  const fromCache = () => caches.match(req).then(r => r || caches.match(req, { ignoreSearch: true }));
+  if (/[?&]v=/.test(url) || /\/assets\//.test(url)) { // berkas berversi: cache dulu
+    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(put)));
+    return;
+  }
+  // halaman: jaringan dulu dengan batas waktu, lalu cache
+  e.respondWith(new Promise(resolve => {
+    let done = false;
+    const timer = setTimeout(() => fromCache().then(r => { if (r && !done) { done = true; resolve(r); } }), 3000);
+    fetch(req).then(put).then(res => { clearTimeout(timer); if (!done) { done = true; resolve(res); } })
+      .catch(() => { clearTimeout(timer); fromCache().then(r => { if (!done) { done = true; resolve(r || Response.error()); } }); });
+  }));
 });

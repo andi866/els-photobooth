@@ -12,6 +12,8 @@
     title: 'Photobooth',
     footer: 'Terima kasih sudah berkunjung!',
     hashtag: '#MomenDiELS',
+    promoTitle: '',        // frame Promo ELS.ID (kosong = teks umum)
+    promoSub: '',
     cameraId: '',
     resolution: 'max',     // 'max' = resolusi tertinggi yang didukung kamera
     quality: 'cam',        // 'cam' = hasil setajam kamera, 'std' = 1200×1800

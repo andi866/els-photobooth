@@ -3,6 +3,21 @@
 Aplikasi photobooth untuk pelanggan ELS: sambil belanja atau menunggu unit diaktivasi/dicek, pelanggan bisa berfoto
 dengan template modern dan latar virtual, lalu **scan QR code** untuk mengunduh fotonya di HP.
 
+## Login & akun cabang
+
+Aplikasi hanya bisa dipakai setelah **login**. Sesi tersimpan 30 hari di perangkat (tidak perlu login tiap hari).
+
+1. **Pertama kali (Super Admin):** buka aplikasi → layar login otomatis menampilkan *Buat Super Admin pertama*.
+   Isi **Kunci setup** (= kunci upload di `KIOSK-SETUP.txt`; tidak diminta bila perangkat sudah dipasang lewat link setup),
+   nama, username, dan kata sandi pilihan Anda sendiri. Langkah ini hanya bisa dilakukan sekali.
+2. **Buat akun tiap cabang:** tombol **📍 Super Admin** (kanan atas) → **👥 Kelola Akun Cabang** → isi username, nama,
+   cabang, kata sandi → *Simpan Akun*. Bisa juga ubah, reset kata sandi, nonaktifkan, atau hapus akun.
+   Akun yang dinonaktifkan / diganti kata sandinya langsung keluar dari semua perangkat.
+3. Cabang bawaan: Purwokerto, Yogya, Solo, Semarang, Tegal, Babarsari, Madiun, Gejayan, Pekalongan — bisa diubah di
+   *🏬 Daftar cabang* (dalam Kelola Akun). Ringkasan jumlah foto per cabang tampil di atas daftar akun.
+4. Setiap foto di Drive dicatat cabang & akun pembuatnya. Halaman download pelanggan (scan QR) tetap tanpa login.
+5. Salah kata sandi 6× → akun dikunci 15 menit. Kata sandi disimpan sebagai hash + salt (tidak bisa dibaca siapa pun).
+
 ## Pasang sebagai aplikasi (tanpa browser)
 
 Buka **https://andi866.github.io/els-photobooth/** lalu:
@@ -17,6 +32,11 @@ Buka **https://andi866.github.io/els-photobooth/** lalu:
 - **Stiker** (lucu, teks kekinian, gaya, gadget, spesial) — geser, cubit 2 jari / tarik ⤢ untuk ukuran & putar, ✕ hapus
 - **Efek foto** (glow, film grain, light leak, glitter, VHS, dll.)
 - **Frame berjudul kekinian** (kategori ✍️ Judul Kekinian)
+- **Frame 🧡 ELS.ID**: *ELS.ID Oranye* (gaya poster oranye ELS.ID dengan bingkai ala postingan Instagram & laptop) dan
+  *Promo ELS.ID* (gaya poster promo biru, bisa dipakai harian). Teks promo diatur di ⚙ Pengaturan → *Judul promo* & *Keterangan promo*
+  (mis. "YEAR END SALE 2026" / "Diskon hingga Rp1 Juta"); kosongkan untuk teks umum
+- **Ringan di iPhone/Android/PC**: pratinjau kamera langsung (tanpa gambar ulang tiap frame), AI latar dimuat saat dibutuhkan,
+  thumbnail digambar hanya saat terlihat, tanpa efek blur berat, file aplikasi tersimpan di perangkat (buka instan)
 - **Hasil setajam kamera**: kamera dibuka di resolusi maksimal yang didukung; hasil disusun hingga 2× (2400×3600 px) mengikuti resolusi foto asli (bisa diubah ke Standar di ⚙)
 - **Ganti latar lebih halus**: 2 model AI digabung (multiclass + selfie) agar tangan, jari, rambut tidak terpotong; pulih otomatis bila AI macet
 
@@ -51,6 +71,7 @@ js/themes-special.js  template Hari Ibu + jadwal musim tema spesial
 js/backgrounds-more.js  latar: kafe, perpustakaan, pantai, gunung, toko gadget, Hari Ibu, Ramadan, dll.
 js/themes.js          tata letak + template + penyusun foto akhir
 js/themes-titles.js   frame berjudul kekinian
+js/themes-els.js      frame brand ELS.ID (ELS.ID Oranye, Promo ELS.ID)
 js/stickers.js        stiker (digambar di kode)
 js/effects.js         efek foto
 js/camera.js          kamera + segmentasi orang/latar
@@ -90,9 +111,10 @@ Butuh internet untuk: font, pustaka QR, model AI latar virtual (dimuat dari CDN)
 Alur QR: kiosk upload → QR berisi `https://andi866.github.io/els-photobooth/d.html?id=…` → halaman `d.html` (GitHub Pages) mengambil foto dari server (`?format=json`) → tombol **Simpan ke Galeri** / **Bagikan ke Story** (share sheet HP). Link lama `…/exec?id=…` tetap berfungsi.
 
 Keamanan & privasi:
-- Upload tanpa kunci dibatasi `ANON_LIMIT_PER_HOUR` foto per jam (bawaan 60); dengan kunci tanpa batas. Hanya file JPEG/PNG ≤ ±11 MB yang diterima.
+- Upload wajib login akun (atau kunci upload lama). Hanya file JPEG/PNG ≤ ±11 MB yang diterima.
 - Halaman download hanya membuka file di folder photobooth dan yang belum kedaluwarsa (bukan file Drive lain).
 - Foto otomatis dipindah ke sampah setelah `RETENTION_DAYS` (bawaan 7 hari) oleh trigger harian `cleanupOld`.
 - File tidak dibagikan publik di Drive; foto ditampilkan lewat halaman Apps Script.
 
-Script Properties yang bisa diubah: `UPLOAD_KEY`, `RETENTION_DAYS`, `BRAND`, `FOLDER_ID`, `ANON_LIMIT_PER_HOUR`.
+Script Properties yang bisa diubah: `UPLOAD_KEY`, `RETENTION_DAYS`, `BRAND`, `FOLDER_ID`.
+Dikelola otomatis oleh aplikasi (jangan diubah manual): `USERS`, `BRANCHES`, `AUTH_SECRET`.

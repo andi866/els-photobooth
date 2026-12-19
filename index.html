@@ -14,18 +14,38 @@
   <title>ELS Photobooth</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,800;1,600&family=Caveat:wght@600;700&family=Space+Grotesk:wght@500;700&family=Bebas+Neue&family=Orbitron:wght@600;800&family=Fredoka:wght@600;700&family=Pacifico&family=Great+Vibes&family=Dancing+Script:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;1,500;1,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261221a">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,800;1,600&family=Caveat:wght@600;700&family=Space+Grotesk:wght@500;700&family=Bebas+Neue&family=Orbitron:wght@600;800&family=Fredoka:wght@600;700&family=Pacifico&family=Great+Vibes&family=Dancing+Script:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;1,500;1,600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="css/style.css?v=20261222a">
 </head>
 <body>
 <div id="app">
 
+  <!-- ============ LOGIN ============ -->
+  <section id="screen-login" class="screen active">
+    <div class="home-aurora"></div>
+    <form class="login-card" id="loginForm" autocomplete="on">
+      <div class="login-logo" id="loginLogo"></div>
+      <h1 class="login-title">Photo<span>booth</span></h1>
+      <p class="muted" id="loginSub">Masuk dengan akun cabang</p>
+      <div id="setupFields" hidden>
+        <label id="lgKeyWrap">Kunci setup <small>(dari file KIOSK-SETUP.txt)</small><input class="input" id="lgKey" type="password" autocomplete="off"></label>
+        <label>Nama lengkap<input class="input" id="lgName" autocomplete="name"></label>
+      </div>
+      <label>Username<input class="input" id="lgUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+      <label>Kata sandi<input class="input" id="lgPass" type="password" autocomplete="current-password"></label>
+      <button class="btn btn-primary btn-lg" id="btnLogin" type="submit">Masuk</button>
+      <p class="login-err" id="loginErr"></p>
+      <button type="button" class="link-btn" id="btnSetupToggle" hidden>Belum ada akun? Buat Super Admin pertama</button>
+    </form>
+  </section>
+
   <!-- ============ HOME ============ -->
-  <section id="screen-home" class="screen active">
-    <div class="home-aurora"><i></i><i></i><i></i></div>
+  <section id="screen-home" class="screen">
+    <div class="home-aurora"></div>
     <div class="home-top">
       <div class="home-brand"><div class="home-logo" id="homeLogo"></div><p class="eyebrow" id="homeEyebrow"></p></div>
       <div class="home-actions">
+        <button class="chip-btn" id="btnAccount" title="Akun">📍 <span id="accBranch">Akun</span></button>
         <button class="chip-btn" id="btnInstall" hidden>📲 <span>Pasang Aplikasi</span></button>
         <button class="icon-btn" id="btnFullscreen" title="Layar penuh" aria-label="Layar penuh">⛶</button>
         <button class="icon-btn" id="btnAdmin" title="Pengaturan" aria-label="Pengaturan">⚙</button>
@@ -67,6 +87,7 @@
     </header>
     <div class="cam-stage" id="camStage">
       <div class="preview-box" id="previewBox">
+        <video id="pvVideo" playsinline muted autoplay></video>
         <canvas id="previewCanvas"></canvas>
         <div class="shot-counter" id="shotCounter"></div>
         <div class="rec-badge" id="recBadge" hidden><i></i>REC</div>
@@ -153,6 +174,55 @@
 
 </div>
 
+<div class="modal" id="accountModal" hidden>
+  <div class="modal-card small-card">
+    <h2 id="accName">Akun</h2>
+    <p class="muted" id="accInfo"></p>
+    <div class="acc-actions">
+      <button class="btn btn-ghost" id="btnManageUsers" hidden>👥 Kelola Akun Cabang</button>
+      <button class="btn btn-ghost" id="btnChangePw">🔑 Ganti Kata Sandi</button>
+      <button class="btn btn-ghost" id="btnLogout">↩ Keluar</button>
+    </div>
+    <form id="pwForm" class="pw-form" hidden>
+      <label>Kata sandi lama<input class="input" id="pwOld" type="password" autocomplete="current-password"></label>
+      <label>Kata sandi baru (min. 6)<input class="input" id="pwNew" type="password" autocomplete="new-password"></label>
+      <label>Ulangi kata sandi baru<input class="input" id="pwNew2" type="password" autocomplete="new-password"></label>
+      <button class="btn btn-primary" type="submit">Simpan Kata Sandi</button>
+    </form>
+    <div class="modal-actions"><button class="btn btn-primary" data-close>Tutup</button></div>
+  </div>
+</div>
+
+<div class="modal" id="usersModal" hidden>
+  <div class="modal-card">
+    <h2>👥 Akun Cabang</h2>
+    <div class="stats" id="statsBox"></div>
+    <div class="user-list" id="userList"><p class="muted">Memuat…</p></div>
+    <form class="user-form" id="userForm" autocomplete="off">
+      <h3 id="ufTitle">➕ Tambah akun</h3>
+      <div class="uf-grid">
+        <label>Username<input class="input" id="ufUser" autocapitalize="none" spellcheck="false" placeholder="mis. yogya"></label>
+        <label>Nama<input class="input" id="ufName" placeholder="mis. Kiosk ELS Yogya"></label>
+        <label>Peran<select class="input" id="ufRole"><option value="cabang">Cabang</option><option value="super">Super Admin</option></select></label>
+        <label>Cabang<select class="input" id="ufBranch"></select></label>
+        <label>Kata sandi <small id="ufPwHint">(min. 6)</small><input class="input" id="ufPass" type="password" autocomplete="new-password"></label>
+        <label class="check"><input type="checkbox" id="ufActive" checked> Aktif</label>
+      </div>
+      <div class="uf-actions">
+        <button class="btn btn-ghost" type="button" id="ufReset" hidden>Batal ubah</button>
+        <button class="btn btn-primary" type="submit" id="ufSave">Simpan Akun</button>
+      </div>
+    </form>
+    <details class="branch-edit">
+      <summary>🏬 Daftar cabang</summary>
+      <p class="small muted">Satu cabang per baris.</p>
+      <textarea class="input" id="branchText" rows="6"></textarea>
+      <button class="btn btn-ghost sm" type="button" id="btnSaveBranches">Simpan daftar cabang</button>
+    </details>
+    <div class="modal-actions"><button class="btn btn-primary" data-close>Tutup</button></div>
+  </div>
+</div>
+
 <div class="modal" id="installModal" hidden>
   <div class="modal-card small-card">
     <h2>📲 Pasang sebagai Aplikasi</h2>
@@ -188,6 +258,8 @@
           <label>Judul / acara<input class="input" id="sTitle"></label>
           <label>Pesan bawah<input class="input" id="sFooter"></label>
           <label>Hashtag<input class="input" id="sHashtag"></label>
+          <label>Judul promo (frame Promo ELS.ID)<input class="input" id="sPromoTitle" placeholder="mis. YEAR END SALE 2026"></label>
+          <label>Keterangan promo<input class="input" id="sPromoSub" placeholder="mis. Diskon hingga Rp1 Juta"></label>
           <label>Logo (PNG transparan, opsional)<input type="file" accept="image/*" id="sLogo"></label>
           <div class="logo-row"><img id="sLogoPreview" alt=""><button class="btn btn-ghost sm" id="btnLogoRemove">Hapus logo</button></div>
         </fieldset>
@@ -235,20 +307,21 @@
 <div id="printArea"><img id="printImg" alt=""></div>
 <video id="video" playsinline muted autoplay></video>
 
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="js/config.js?v=20261221a"></script>
-<script src="js/logo-data.js?v=20261221a"></script>
-<script src="js/backgrounds.js?v=20261221a"></script>
-<script src="js/backgrounds-extra.js?v=20261221a"></script>
-<script src="js/backgrounds-more.js?v=20261221a"></script>
-<script src="js/themes.js?v=20261221a"></script>
-<script src="js/themes-extra.js?v=20261221a"></script>
-<script src="js/themes-more.js?v=20261221a"></script>
-<script src="js/themes-special.js?v=20261221a"></script>
-<script src="js/themes-titles.js?v=20261221a"></script>
-<script src="js/stickers.js?v=20261221a"></script>
-<script src="js/effects.js?v=20261221a"></script>
-<script src="js/camera.js?v=20261221a"></script>
-<script src="js/app.js?v=20261221a"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" async></script>
+<script src="js/config.js?v=20261222a" defer></script>
+<script src="js/logo-data.js?v=20261222a" defer></script>
+<script src="js/backgrounds.js?v=20261222a" defer></script>
+<script src="js/backgrounds-extra.js?v=20261222a" defer></script>
+<script src="js/backgrounds-more.js?v=20261222a" defer></script>
+<script src="js/themes.js?v=20261222a" defer></script>
+<script src="js/themes-extra.js?v=20261222a" defer></script>
+<script src="js/themes-more.js?v=20261222a" defer></script>
+<script src="js/themes-special.js?v=20261222a" defer></script>
+<script src="js/themes-titles.js?v=20261222a" defer></script>
+<script src="js/themes-els.js?v=20261222a" defer></script>
+<script src="js/stickers.js?v=20261222a" defer></script>
+<script src="js/effects.js?v=20261222a" defer></script>
+<script src="js/camera.js?v=20261222a" defer></script>
+<script src="js/app.js?v=20261222a" defer></script>
 </body>
 </html>
