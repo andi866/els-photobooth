@@ -2,7 +2,7 @@
    - Halaman (HTML): jaringan dulu (maks. 3 dtk), cadangan dari cache → selalu versi terbaru tanpa menunggu lama.
    - JS/CSS/gambar berversi (?v=…): langsung dari cache (berkas tak pernah berubah untuk versi yang sama) → buka instan di iOS/Android.
    - Font, pustaka QR & model AI latar (besar): cache dulu → cepat & hemat kuota. */
-const VER = 'elsbooth-v16b';
+const VER = 'elsbooth-v17';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VER).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

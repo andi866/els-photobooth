@@ -209,7 +209,7 @@
     });
   }
   const TPL_CATS = [['all', 'Semua'], ['els', '🧡 ELS.ID'], ['spesial', '🎉 Hari Spesial'], ['koran', '📰 Koran & Majalah'], ['estetik', '🤍 Estetik'], ['lucu', '😂 Lucu'], ['anime', '🍥 Anime'], ['judul', '✍️ Judul Kekinian'], ['tren', 'Tren & Lucu'], ['tech', 'Teknologi / IT'], ['elegan', 'Elegan & Minimal'], ['seru', 'Seru & Warna']];
-  const BG_CATS = [['all', 'Semua'], ['studio', 'Studio'], ['estetik', 'Estetik'], ['tech', 'Teknologi'], ['spesial', 'Hari Spesial'], ['kota', 'Kota & Alam'], ['custom', 'Kustom']];
+  const BG_CATS = [['all', 'Semua'], ['gradasi', '🌈 Gradasi'], ['soft', '🌸 Soft'], ['pola', '🎀 Pola Lucu'], ['tirai', '🎭 Tirai'], ['studio', '📷 Studio'], ['estetik', '🤍 Estetik'], ['tech', '💻 Teknologi'], ['spesial', '🎉 Hari Spesial'], ['kota', '🏞️ Kota & Alam'], ['custom', '🖼️ Kustom']];
   const catOf = c => (c === 'tahunbaru' ? 'spesial' : c);
   /* Template musiman (mis. Hari Ibu 10–24 Des) tampil paling depan & bertanda */
   function inSeason(t) {
@@ -807,7 +807,7 @@
     const c = $('boomMini'), h = 92; c.height = h; c.width = Math.round(h * clip[0].width / clip[0].height);
     const x = c.getContext('2d'), n = clip.length, seq = live ? [...Array(n).keys(), ...Array(10).fill(n - 1)] : pingpong(n), t0 = performance.now();
     const ms = live ? 100 : 80;
-    const loop = t => { const f = clip[seq[Math.floor((t - t0) / ms) % seq.length]]; x.drawImage(f, 0, 0, c.width, c.height); if (f._fx) x.drawImage(f._fx, 0, 0, c.width, c.height); boomRaf = requestAnimationFrame(loop); };
+    const loop = t => { const f = clip[seq[Math.floor(Math.max(0, t - t0) / ms) % seq.length]]; if (f) x.drawImage(f, 0, 0, c.width, c.height); if (f && f._fx) x.drawImage(f._fx, 0, 0, c.width, c.height); boomRaf = requestAnimationFrame(loop); };
     boomRaf = requestAnimationFrame(loop);
   }
   function stopBoomMini() { if (boomRaf) cancelAnimationFrame(boomRaf); boomRaf = null; }

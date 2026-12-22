@@ -61,6 +61,68 @@ function dilate(src, w, h, r) {
   for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) { let m = 0; for (let k = Math.max(0, y - r), e = Math.min(h - 1, y + r); k <= e; k++) { const v = tmp[k * w + x]; if (v > m) m = v; } out[y * w + x] = m; }
   return out;
 }
+/* k-means kecil untuk model warna (RGB 0..255) */
+function kmeans(pts, k, it) {
+  const n = pts.length / 3; if (n < k) return null;
+  const c = new Float32Array(k * 3);
+  for (let j = 0; j < k; j++) { const i = Math.floor((j + .5) * n / k) * 3; c[j * 3] = pts[i]; c[j * 3 + 1] = pts[i + 1]; c[j * 3 + 2] = pts[i + 2]; }
+  const sum = new Float64Array(k * 4);
+  for (let t = 0; t < it; t++) {
+    sum.fill(0);
+    for (let i = 0; i < n; i++) { const r = pts[i * 3], g = pts[i * 3 + 1], b = pts[i * 3 + 2]; let bj = 0, bd = 1e9; for (let j = 0; j < k; j++) { const dr = r - c[j * 3], dg = g - c[j * 3 + 1], db = b - c[j * 3 + 2], dd = dr * dr + dg * dg + db * db; if (dd < bd) { bd = dd; bj = j; } } sum[bj * 4] += r; sum[bj * 4 + 1] += g; sum[bj * 4 + 2] += b; sum[bj * 4 + 3]++; }
+    for (let j = 0; j < k; j++) if (sum[j * 4 + 3]) { c[j * 3] = sum[j * 4] / sum[j * 4 + 3]; c[j * 3 + 1] = sum[j * 4 + 1] / sum[j * 4 + 3]; c[j * 3 + 2] = sum[j * 4 + 2] / sum[j * 4 + 3]; }
+  }
+  return c;
+}
+function nearest(c, r, g, b) { let bd = 1e9; for (let j = 0; j < c.length; j += 3) { const dr = r - c[j], dg = g - c[j + 1], db = b - c[j + 2], dd = dr * dr + dg * dg + db * db; if (dd < bd) bd = dd; } return bd; }
+/* Celah di antara tangan & badan sering "tertutup" karena model hanya 256 px.
+   Jalankan model lagi per petak (2×2) di sekitar orang → resolusi efektif 2×; bagian yang menurut petak adalah latar
+   hanya dibuka bila warnanya memang mirip latar di sekitarnya (baju/hijab yang mirip dinding tidak ikut terpotong). */
+function refineGaps(A, oc, small, o) {
+  const w = A.w, h = A.h, a = A.a;
+  let x0 = w, x1 = -1, y0 = h, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[y * w + x] > .5) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (y1 < 0) return;
+  const mx = (x1 - x0) * .06, my = (y1 - y0) * .06;
+  x0 = Math.max(0, Math.floor(x0 - mx)); x1 = Math.min(w - 1, Math.ceil(x1 + mx)); y0 = Math.max(0, Math.floor(y0 - my)); y1 = Math.min(h - 1, Math.ceil(y1 + my));
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1; if (bw < 24 || bh < 24) return;
+  const T = new Float32Array(w * h), Wt = new Float32Array(w * h), sx = oc.width / w, sy = oc.height / h;
+  const nx = 2, ny = 2, ov = .22, tw = bw / (nx - (nx - 1) * ov), th = bh / (ny - (ny - 1) * ov);
+  for (let ty = 0; ty < ny; ty++) for (let tx = 0; tx < nx; tx++) {
+    const cx0 = Math.round(x0 + tx * tw * (1 - ov)), cy0 = Math.round(y0 + ty * th * (1 - ov)), cw = Math.min(w - cx0, Math.round(tw)), ch = Math.min(h - cy0, Math.round(th));
+    if (cw < 8 || ch < 8) continue;
+    const k = Math.min(1, 512 / Math.max(cw * sx, ch * sy)), TW = Math.max(16, Math.round(cw * sx * k)), TH = Math.max(16, Math.round(ch * sy * k));
+    const tc = new OffscreenCanvas(TW, TH), tcx = tc.getContext('2d', { willReadFrequently: true });
+    tcx.imageSmoothingQuality = 'high'; tcx.drawImage(oc, cx0 * sx, cy0 * sy, cw * sx, ch * sy, 0, 0, TW, TH);
+    let R = null; try { R = run(seg, tcx.getImageData(0, 0, TW, TH), false, 'normal'); } catch (e) { R = null; }
+    if (!R) continue;
+    const Rs = resize(R.a, R.w, R.h, cw, ch);
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      const ex = Math.min(x + 1, cw - x) / (cw * .12), ey = Math.min(y + 1, ch - y) / (ch * .12), wt = Math.max(.02, Math.min(1, ex) * Math.min(1, ey)); // tepi petak ditipiskan
+      const i = (cy0 + y) * w + cx0 + x; T[i] += Rs[y * cw + x] * wt; Wt[i] += wt;
+    }
+  }
+  // model warna latar (cincin di luar orang) & orang (yakin di kedua model)
+  const px = small.data, bgS = [], fgS = [], near = dilate(a, w, h, Math.max(4, Math.round(Math.max(w, h) * .1)));
+  const step = Math.max(1, Math.round(Math.sqrt(w * h / 6000)));
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) {
+    const i = y * w + x, t = Wt[i] ? T[i] / Wt[i] : a[i];
+    if (a[i] < .15 && near[i] > .5) bgS.push(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+    else if (a[i] > .95 && t > .95) fgS.push(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+  }
+  const cb = kmeans(Float32Array.from(bgS), 5, 7), cf = kmeans(Float32Array.from(fgS), 7, 7);
+  if (!cb || !cf) return;
+  let opened = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = y * w + x; if (!Wt[i]) continue;
+    const t = T[i] / Wt[i]; if (t >= a[i] - .15) continue;
+    const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], db = nearest(cb, r, g, b), df = nearest(cf, r, g, b);
+    const like = df / (df + db + 1e-6), sgate = (like - (o.gapLike || .58)) / .17;   // > .58 = lebih mirip latar
+    if (sgate <= 0) continue;
+    const before = a[i]; a[i] = before - (before - t) * Math.min(1, sgate); if (before > .5 && a[i] < .5) opened++;
+  }
+  A.opened = opened;
+}
 function decideInvert(arr, w, h, mode) {
   if (mode === 'normal') return false;
   if (mode === 'invert') return true;
@@ -115,6 +177,7 @@ function mask(d) {
       for (let i = 0; i < A.a.length; i++) { const b = Bm.a[i] < hmin ? 0 : (Bm.a[i] - hmin) / (1 - hmin), v = Math.min(b, near[i]); if (v > A.a[i]) A.a[i] = v; }
     }
   }
+  if (multi && !d.fast && (d.opts || {}).gaps !== false) { try { refineGaps(A, oc, small, d.opts || {}); } catch (e) { A.gapErr = String(e && e.message || e); } }
   // 2) besarkan ke resolusi kerja lalu cocokkan ke tepi foto (guided filter berwarna)
   const P = resize(A.a, A.w, A.h, gw, gh);
   const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n);
@@ -134,14 +197,14 @@ function mask(d) {
     alpha[i] = Math.round(t * 255);
   }
   if (d.debug) { const dbg = new Uint8Array(n * 3); const P0 = resize(A0, A.w, A.h, gw, gh); for (let i = 0; i < n; i++) { dbg[i * 3] = P0[i] * 255; dbg[i * 3 + 1] = P[i] * 255; dbg[i * 3 + 2] = Math.min(1, Math.max(0, Q[i])) * 255; } return { w: gw, h: gh, alpha, dbg }; }
-  return { w: gw, h: gh, alpha };
+  return { w: gw, h: gh, alpha, gap: d.opts && d.opts.dbg ? { err: A.gapErr, opened: A.opened } : undefined };
 }
 
 onmessage = e => {
   const d = e.data;
   if (d.type === 'init') { init(d); return; }
   if (d.type === 'mask') {
-    try { const m = mask(d); postMessage({ type: 'mask', id: d.id, w: m.w, h: m.h, alpha: m.alpha, dbg: m.dbg }, [m.alpha.buffer]); }
+    try { const m = mask(d); postMessage({ type: 'mask', id: d.id, w: m.w, h: m.h, alpha: m.alpha, dbg: m.dbg, gap: m.gap }, [m.alpha.buffer]); }
     catch (err) { postMessage({ type: 'fail', id: d.id, msg: String(err && err.message || err) }); }
   }
 };
