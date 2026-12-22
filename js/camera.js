@@ -147,7 +147,7 @@
   function loadSegWorker() {
     return new Promise((resolve, reject) => {
       let w;
-      try { w = new Worker(new URL('js/seg-worker.js?v=20261230a', location.href)); } catch (e) { reject(e); return; }
+      try { w = new Worker(new URL('js/seg-worker.js?v=20261230b', location.href)); } catch (e) { reject(e); return; }
       const to = setTimeout(() => { try { w.terminate(); } catch (x) { /* */ } reject(new Error('seg worker timeout')); }, 60000);
       w.onerror = e => { clearTimeout(to); try { w.terminate(); } catch (x) { /* */ } reject(new Error(e.message || 'seg worker error')); };
       w.onmessage = e => {

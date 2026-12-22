@@ -89,37 +89,55 @@
   }
   document.addEventListener('pointerdown', resetIdle, true);
 
-  /* ---------- HOME: pita frame berjalan ---------- */
-  /* Layar awal: tumpukan cetakan foto di bawah sorot lampu, berganti tiap ±3,6 dtk (desain khas ELS) */
-  let showTimer = null;
+  /* ---------- HOME: dinding frame ---------- */
+  /* Kolom contoh frame yang bergulir pelan (desain khas ELS). Supaya ringan & tak mengganggu kamera:
+     tiap frame digambar SEKALI saat browser senggang → disimpan sebagai gambar JPEG kecil → dipakai ulang;
+     gerakannya murni CSS transform (GPU), dan berhenti sendiri saat layar awal tidak tampil. */
+  let wallUrls = [], wallJob = 0;
   function buildMarquee() {
+    const box = $('hxWall'); if (!box) return;
+    const job = ++wallJob;
+    wallUrls.forEach(u => URL.revokeObjectURL(u)); wallUrls = [];
     const sp = seasonal(), pick = [];
     const add = (l, t) => { if (PB.THEMES.find(x => x.id === t) && !pick.some(p => p[1] === t)) pick.push([l, t]); };
     if (sp) add('single', sp.id);
     [['single', 'els-orange'], ['strip4', 'koran-klasik'], ['story', 'est-film'], ['grid', 'anime-manga'], ['single', 'lucu-dicari'],
       ['strip4', 'korea'], ['story4', 'est-pita'], ['single', 'koran-majalah'], ['strip4', 'anime-ninja'], ['polaroid', 'est-polaroid'],
-      ['story', 'lucu-tiket'], ['grid', 'est-gingham']].forEach(([l, t]) => add(l, t));
-    const list = pick.slice(0, MOBILE ? 6 : 10), box = $('hsCards'); box.innerHTML = '';
-    const cards = list.map((p, i) => {
-      const d = document.createElement('div'); d.className = 'hs-card'; d.dataset.pos = Math.min(3, i); box.appendChild(d); return d;
+      ['story', 'lucu-tiket'], ['grid', 'est-gingham'], ['single', 'anime-kawaii'], ['strip4', 'koran-gosip'], ['story', 'anime-sakura'],
+      ['single', 'est-awan'], ['grid', 'lucu-struk'], ['polaroid', 'est-matcha']].forEach(([l, t]) => add(l, t));
+    const ncol = MOBILE ? 3 : 4, per = MOBILE ? 3 : 4;
+    const list = pick.slice(0, ncol * per);
+    box.innerHTML = '';
+    const cols = Array.from({ length: ncol }, (_, i) => {
+      const col = document.createElement('div'); col.className = 'hx-col';
+      const tr = document.createElement('div'); tr.className = 'hx-track'; tr.style.setProperty('--d', (MOBILE ? 46 : 58) + i * 9 + 's');
+      tr.style.animationDelay = -(i * 7) + 's'; col.appendChild(tr); box.appendChild(col); return tr;
     });
-    const draw = i => { const [l, t] = list[i]; if (cards[i].firstChild) return; cards[i].appendChild(PB.compose(document.createElement('canvas'), { layout: l, theme: t, texts: texts(), scale: MOBILE ? .3 : .42 })); };
-    [0, 1, 2].forEach(i => list[i] && draw(i));
-    list.forEach((_, i) => { if (i > 2) setTimeout(() => (window.requestIdleCallback || (f => f()))(() => draw(i)), 600 + i * 250); });
-    let order = cards.slice();
-    clearInterval(showTimer);
-    showTimer = setInterval(() => {
-      if (state.screen !== 'home' || document.hidden || order.length < 2) return;
-      const front = order.shift(); order.push(front);
-      if (!front.firstChild) return;
-      front.classList.add('out');
-      order.forEach((c, i) => { if (c !== front) c.dataset.pos = Math.min(3, i); });
-      const nx = order[2]; if (nx) draw(cards.indexOf(nx));
-      setTimeout(() => { front.classList.remove('out'); front.dataset.pos = 3; }, 950);
-    }, 3600);
-    const words = ['FOTO', 'BOOMERANG', 'LIVE FOTO', 'GIF', 'STIKER', 'FILTER WAJAH', 'LATAR AI', 'FRAME KORAN', 'FRAME ANIME', 'SCAN QR', (S.brand || 'ELS.ID').toUpperCase()];
-    const row = words.map(w => `<span>${escapeHtml(w)}<i>✦</i></span>`).join('');
-    $('hsTicker').innerHTML = row + row;
+    const jobs = [];
+    list.forEach(([l, t], i) => {
+      const L = PB.LAYOUTS.find(x => x.id === l) || PB.LAYOUTS[0], tr = cols[i % ncol];
+      const mk = () => { const d = document.createElement('div'); d.className = 'hx-thumb'; d.style.aspectRatio = (L.cw || 1200) + ' / ' + (L.ch || 1800); d.appendChild(new Image()); return d; };
+      const a = mk(); tr.appendChild(a); jobs.push({ l, t, L, imgs: [a.firstChild] });
+    });
+    // gandakan isi tiap kolom agar putarannya mulus tanpa sambungan
+    cols.forEach(tr => [...tr.children].forEach(c => { const d = c.cloneNode(true); tr.appendChild(d); const j = jobs.find(x => x.imgs[0] === c.firstChild); if (j) j.imgs.push(d.firstChild); }));
+    const colW = Math.max(90, (box.clientWidth || innerWidth / 2) / ncol), dpr = Math.min(2, devicePixelRatio || 1);
+    const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 700 }) : f => setTimeout(f, 60);
+    const next = () => {
+      if (job !== wallJob || !jobs.length) return;
+      if (state.screen !== 'home' && state.screen !== 'login') return setTimeout(next, 1500); // jangan bebani kamera/hasil
+      const { l, t, L, imgs } = jobs.shift();
+      try {
+        const c = PB.compose(document.createElement('canvas'), { layout: l, theme: t, texts: texts(), scale: Math.min(.34, Math.max(.12, colW * dpr / (L.cw || 1200))) });
+        c.toBlob(b => {
+          if (job !== wallJob || !b) return;
+          const u = URL.createObjectURL(b); wallUrls.push(u);
+          imgs.forEach(im => { im.onload = () => im.classList.add('on'); im.src = u; });
+          idle(next);
+        }, 'image/jpeg', .86);
+      } catch (e) { console.warn('wall', t, e); idle(next); }
+    };
+    idle(next);
   }
   function refreshHomeBrand() {
     const src = S.logo || PB.DEFAULT_LOGO;
@@ -1372,7 +1390,7 @@
   async function init() {
     if (PB.cam.isMobile) { // dibuka di HP pelanggan sendiri
       $('homeSub').innerHTML = 'Pilih frame favorit, bergaya di depan kamera, lalu <b>simpan ke HP</b> — foto, Live, GIF &amp; Boomerang, gratis.';
-      $('homeStep3').innerHTML = '<b>03</b>Simpan ke HP';
+      $('homeStep3').innerHTML = '<b>3</b>Simpan ke HP';
     }
     const eo = PB.THEMES.find(t => t.id === 'els-orange'); if (eo) eo.cat = 'els';
     await loadLogo();

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,800;1,600&family=Caveat:wght@600;700&family=Space+Grotesk:wght@500;700&family=Bebas+Neue&family=Orbitron:wght@600;800&family=Fredoka:wght@600;700&family=Pacifico&family=Great+Vibes&family=Dancing+Script:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;1,500;1,600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="css/style.css?v=20261230a">
+  <link rel="stylesheet" href="css/style.css?v=20261230b">
 </head>
 <body>
 <div id="app">
@@ -41,7 +41,7 @@
 
   <!-- ============ HOME ============ -->
   <section id="screen-home" class="screen">
-    <div class="hs-bg" aria-hidden="true"><div class="hs-light"></div><div class="hs-grid"></div><div class="hs-grain"></div></div>
+    <div class="hx-bg" aria-hidden="true"><i class="hx-blob hx-b1"></i><i class="hx-blob hx-b2"></i><i class="hx-blob hx-b3"></i><div class="hx-dots"></div></div>
     <div class="home-top">
       <div class="home-brand"><div class="home-logo" id="homeLogo"></div><p class="eyebrow" id="homeEyebrow"></p></div>
       <div class="home-actions">
@@ -51,29 +51,23 @@
         <button class="icon-btn" id="btnAdmin" title="Pengaturan" aria-label="Pengaturan">⚙</button>
       </div>
     </div>
-    <div class="hs-main">
-      <div class="hs-copy">
-        <p class="hs-kicker"><span class="hs-rec"></span>Self Photo Studio</p>
-        <h1 class="hs-title">Abadikan<br><em>momen terbaikmu.</em></h1>
-        <p class="hs-sub" id="homeSub">Pilih frame favorit, bergaya di depan kamera, lalu <b>scan QR</b> untuk bawa pulang foto, Live, GIF &amp; Boomerang — gratis.</p>
+    <div class="hx-main">
+      <div class="hx-copy">
+        <p class="hx-pill"><span class="hx-dot"></span>Self Photo Studio <span class="hx-sep"></span> 100+ frame</p>
+        <h1 class="hx-title"><span>Pose.</span> <span>Jepret.</span> <em>Bawa pulang.</em></h1>
+        <p class="hx-sub" id="homeSub">Pilih frame favorit, bergaya di depan kamera, lalu <b>scan QR</b> untuk bawa pulang foto, Live, GIF &amp; Boomerang — gratis.</p>
       </div>
-      <div class="hs-stage" aria-hidden="true">
-        <div class="hs-spot"></div>
-        <div class="hs-cards" id="hsCards"></div>
-        <div class="hs-floor"></div>
-        <span class="hs-tag hs-tag-a">✦ 100+ frame</span>
-        <span class="hs-tag hs-tag-b">Latar AI · Filter wajah</span>
-      </div>
-      <div class="hs-cta">
-        <button class="hs-start" id="btnStart" aria-label="Mulai foto">
-          <span class="hs-lens"><svg viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><circle cx="24" cy="24" r="20"/><path d="M24 4l9 15.6M44 24H26M34 41.3l-9-15.6M14 41.3l9-15.6M4 24h18M14 6.7l9 15.6"/></g></svg></span>
-          <span class="hs-start-txt"><b>Mulai Foto</b><small>Gratis · selesai ±2 menit</small></span>
-          <span class="hs-arrow">→</span>
+      <div class="hx-wall" aria-hidden="true"><div class="hx-tilt" id="hxWall"></div></div>
+      <div class="hx-cta">
+        <button class="hx-start" id="btnStart" aria-label="Mulai foto">
+          <span class="hx-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.2-1.8A1.5 1.5 0 0 1 10.5 3.5h3a1.5 1.5 0 0 1 1.2.7L15.9 6h1.6A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12.4" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
+          <span class="hx-start-txt"><b>Mulai Foto</b><small>Gratis · selesai ±2 menit</small></span>
+          <span class="hx-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </button>
-        <ol class="hs-steps"><li><b>01</b>Pilih frame</li><li><b>02</b>Pose &amp; jepret</li><li id="homeStep3"><b>03</b>Scan QR</li></ol>
+        <ol class="hx-steps"><li><b>1</b>Pilih frame</li><li><b>2</b>Pose &amp; jepret</li><li id="homeStep3"><b>3</b>Scan QR</li></ol>
+        <ul class="hx-feats" aria-label="Fitur"><li>📸 Foto · Live · GIF</li><li>🔁 Boomerang</li><li>✨ Latar AI</li><li>🎭 Filter wajah</li></ul>
       </div>
     </div>
-    <div class="hs-ticker" aria-hidden="true"><div class="hs-ticker-track" id="hsTicker"></div></div>
   </section>
 
   <!-- ============ PILIH FRAME ============ -->
@@ -356,31 +350,31 @@
 <video id="video" playsinline muted autoplay></video>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" async></script>
-<script src="js/config.js?v=20261230a" defer></script>
-<script src="js/logo-data.js?v=20261230a" defer></script>
-<script src="js/backgrounds.js?v=20261230a" defer></script>
-<script src="js/backgrounds-extra.js?v=20261230a" defer></script>
-<script src="js/backgrounds-more.js?v=20261230a" defer></script>
-<script src="js/backgrounds-aesthetic.js?v=20261230a" defer></script>
-<script src="js/filters.js?v=20261230a" defer></script>
-<script src="js/themes.js?v=20261230a" defer></script>
-<script src="js/themes-extra.js?v=20261230a" defer></script>
-<script src="js/themes-more.js?v=20261230a" defer></script>
-<script src="js/themes-special.js?v=20261230a" defer></script>
-<script src="js/themes-titles.js?v=20261230a" defer></script>
-<script src="js/themes-els.js?v=20261230a" defer></script>
-<script src="js/themes-koran.js?v=20261230a" defer></script>
-<script src="js/themes-fun.js?v=20261230a" defer></script>
-<script src="js/stickers.js?v=20261230a" defer></script>
-<script src="js/effects.js?v=20261230a" defer></script>
-<script src="js/effects-more.js?v=20261230a" defer></script>
-<script src="js/camera.js?v=20261230a" defer></script>
-<script src="js/face-items.js?v=20261230a" defer></script>
-<script src="js/face-items-more.js?v=20261230a" defer></script>
-<script src="js/gif.js?v=20261230a" defer></script>
-<script src="js/enhance.js?v=20261230a" defer></script>
-<script src="js/makeup.js?v=20261230a" defer></script>
-<script src="js/facefx.js?v=20261230a" defer></script>
-<script src="js/app.js?v=20261230a" defer></script>
+<script src="js/config.js?v=20261230b" defer></script>
+<script src="js/logo-data.js?v=20261230b" defer></script>
+<script src="js/backgrounds.js?v=20261230b" defer></script>
+<script src="js/backgrounds-extra.js?v=20261230b" defer></script>
+<script src="js/backgrounds-more.js?v=20261230b" defer></script>
+<script src="js/backgrounds-aesthetic.js?v=20261230b" defer></script>
+<script src="js/filters.js?v=20261230b" defer></script>
+<script src="js/themes.js?v=20261230b" defer></script>
+<script src="js/themes-extra.js?v=20261230b" defer></script>
+<script src="js/themes-more.js?v=20261230b" defer></script>
+<script src="js/themes-special.js?v=20261230b" defer></script>
+<script src="js/themes-titles.js?v=20261230b" defer></script>
+<script src="js/themes-els.js?v=20261230b" defer></script>
+<script src="js/themes-koran.js?v=20261230b" defer></script>
+<script src="js/themes-fun.js?v=20261230b" defer></script>
+<script src="js/stickers.js?v=20261230b" defer></script>
+<script src="js/effects.js?v=20261230b" defer></script>
+<script src="js/effects-more.js?v=20261230b" defer></script>
+<script src="js/camera.js?v=20261230b" defer></script>
+<script src="js/face-items.js?v=20261230b" defer></script>
+<script src="js/face-items-more.js?v=20261230b" defer></script>
+<script src="js/gif.js?v=20261230b" defer></script>
+<script src="js/enhance.js?v=20261230b" defer></script>
+<script src="js/makeup.js?v=20261230b" defer></script>
+<script src="js/facefx.js?v=20261230b" defer></script>
+<script src="js/app.js?v=20261230b" defer></script>
 </body>
 </html>
