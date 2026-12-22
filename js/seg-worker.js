@@ -108,19 +108,42 @@ function refineGaps(A, oc, small, o) {
   for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) {
     const i = y * w + x, t = Wt[i] ? T[i] / Wt[i] : a[i];
     if (a[i] < .15 && near[i] > .5) bgS.push(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
-    else if (a[i] > .95 && t > .95) fgS.push(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+    else if (a[i] > (o.fgMin || .7) && t > (o.fgMin || .7)) fgS.push(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
   }
-  const cb = kmeans(Float32Array.from(bgS), 5, 7), cf = kmeans(Float32Array.from(fgS), 7, 7);
+  const cb = kmeans(Float32Array.from(bgS), 5, 7), cf = kmeans(Float32Array.from(fgS), o.fgK || 10, 7);
   if (!cb || !cf) return;
+  const a0 = Float32Array.from(a), gT = o.gapT == null ? .3 : o.gapT, gL = o.gapLike || .58;
+  const footY = y0 + (y1 - y0) * (o.footZone == null ? .8 : o.footZone), fL = o.footLike || .6;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = y * w + x, t = Wt[i] ? T[i] / Wt[i] : a[i], foot = o.foot !== false && y >= footY;
+    if (!foot && (!Wt[i] || t >= a[i] - .15 || t > gT)) continue; // petak harus YAKIN ini latar
+    const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], db = nearest(cb, r, g, b), df = nearest(cf, r, g, b);
+    const like = df / (df + db + 1e-6);
+    if (Wt[i] && t < a[i] - .15 && t <= gT) { // celah tangan–badan
+      const thr = gL - (gT - t) * (o.gapRelax == null ? .4 : o.gapRelax); // makin yakin latar → syarat warna makin longgar
+      const sgate = (like - thr) / .17; if (sgate > 0) { a[i] = a0[i] - (a0[i] - t) * Math.min(1, sgate); continue; }
+    }
+    if (foot) { const sg = (like - fL) / .15; if (sg > 0) a[i] = Math.min(a[i], a0[i] * (1 - Math.min(1, sg))); } // bayangan & lantai di sekitar kaki
+  }
+  // bukaan kecil & terpencar (bintik di baju) dibatalkan; celah sungguhan berupa satu area utuh
+  const minA = Math.max(6, w * h * (o.gapMin == null ? .0012 : o.gapMin)), lab = new Uint8Array(w * h), q = new Int32Array(w * h);
   let opened = 0;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const i = y * w + x; if (!Wt[i]) continue;
-    const t = T[i] / Wt[i]; if (t >= a[i] - .15) continue;
-    const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], db = nearest(cb, r, g, b), df = nearest(cf, r, g, b);
-    const like = df / (df + db + 1e-6), sgate = (like - (o.gapLike || .58)) / .17;   // > .58 = lebih mirip latar
-    if (sgate <= 0) continue;
-    const before = a[i]; a[i] = before - (before - t) * Math.min(1, sgate); if (before > .5 && a[i] < .5) opened++;
+    const s0 = y * w + x; if (lab[s0] || !(a0[s0] > .5 && a[s0] < .5)) continue;
+    let qh = 0, qt = 0; q[qt++] = s0; lab[s0] = 1;
+    while (qh < qt) { const i = q[qh++], cx = i % w, cy = (i / w) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; const j = ny * w + nx; if (!lab[j] && a0[j] > .5 && a[j] < .5) { lab[j] = 1; q[qt++] = j; } } }
+    // kontras tepi: celah sungguhan dibatasi tepi tegas (kain ↔ dinding); bercak di dalam baju tepinya menyatu halus
+    let es = 0, en = 0;
+    for (let k = 0; k < qt; k++) { const i = q[k], cx = i % w, cy = (i / w) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + dx * 2, ny = cy + dy * 2, mx = cx + dx, my = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h || lab[my * w + mx]) continue; const j = ny * w + nx; if (a[j] < .5) continue;
+        const dr = px[i * 4] - px[j * 4], dg = px[i * 4 + 1] - px[j * 4 + 1], db2 = px[i * 4 + 2] - px[j * 4 + 2]; es += Math.sqrt(dr * dr + dg * dg + db2 * db2); en++; } }
+    const edge = en ? es / en : 99;
+    if (qt < minA || edge < (o.gapEdge == null ? 18 : o.gapEdge)) { for (let k = 0; k < qt; k++) a[q[k]] = a0[q[k]]; } else opened += qt;
   }
+  // sisa tepi bukaan yang dibatalkan juga dikembalikan (cegah bayang samar di baju)
+  for (let i = 0; i < w * h; i++) if (a[i] < a0[i] && a[i] >= .5 && !lab[i]) { let keep = false; const cx = i % w, cy = (i / w) | 0; for (let dy = -2; dy <= 2 && !keep; dy++) for (let dx = -2; dx <= 2; dx++) { const nx = cx + dx, ny = cy + dy; if (nx >= 0 && ny >= 0 && nx < w && ny < h && lab[ny * w + nx] && a[ny * w + nx] < .5) { keep = true; break; } } if (!keep) a[i] = a0[i]; }
   A.opened = opened;
 }
 function decideInvert(arr, w, h, mode) {
