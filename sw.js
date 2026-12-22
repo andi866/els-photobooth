@@ -2,7 +2,7 @@
    - Halaman (HTML): jaringan dulu (maks. 3 dtk), cadangan dari cache → selalu versi terbaru tanpa menunggu lama.
    - JS/CSS/gambar berversi (?v=…): langsung dari cache (berkas tak pernah berubah untuk versi yang sama) → buka instan di iOS/Android.
    - Font, pustaka QR & model AI latar (besar): cache dulu → cepat & hemat kuota. */
-const VER = 'elsbooth-v12';
+const VER = 'elsbooth-v13b';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VER).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -18,9 +18,10 @@ self.addEventListener('fetch', e => {
   if (CDN.test(url)) {
     e.respondWith(caches.open('elsbooth-cdn').then(async c => {
       const hit = await c.match(req);
-      if (hit) return hit;
+      // respons "opaque" (dari muatan no-cors, mis. di worker) tidak bisa dipakai permintaan CORS → ambil ulang
+      if (hit && !(hit.type === 'opaque' && req.mode === 'cors')) return hit;
       const res = await fetch(req);
-      if (res.ok || res.type === 'opaque') c.put(req, res.clone());
+      if (res.ok || (res.type === 'opaque' && !hit)) c.put(req, res.clone());
       return res;
     }));
     return;

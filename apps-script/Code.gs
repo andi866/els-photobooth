@@ -222,17 +222,9 @@ function doPost(e) {
     var file = folder_().createFile(Utilities.newBlob(bytes, isJpg ? 'image/jpeg' : 'image/png', name));
     var kind = /^(boomerang|live|gif)$/.test(String(body.kind || '')) ? String(body.kind) : 'boomerang';
     var videoId = saveVideo_(body.video, name, kind);
-    // foto satuan tiap jepretan (maks. 8, JPEG)
-    var shots = [];
-    (Array.isArray(body.shots) ? body.shots.slice(0, 8) : []).forEach(function (d, i) {
-      var sb = String(d || '').replace(/^data:image\/jpeg;base64,/i, '');
-      if (!sb || sb.length > MAX_BASE64) return;
-      var by = Utilities.base64Decode(sb);
-      if (((by[0] + 256) % 256) !== 0xFF || ((by[1] + 256) % 256) !== 0xD8) return;
-      shots.push(folder_().createFile(Utilities.newBlob(by, 'image/jpeg', name.replace(/\.(jpg|png)$/i, '') + '-foto' + (i + 1) + '.jpg')).getId());
-    });
-    // hasil gerak yang menyusul (Live, GIF, Boomerang) → halaman download menunggu
-    var pending = (Array.isArray(body.pending) ? body.pending : []).filter(function (k) { return /^(boomerang|live|gif)$/.test(String(k)); }).slice(0, 3);
+    var shots = saveShots_(body.shots, name); // (aplikasi lama) foto satuan ikut di unggahan pertama
+    // hasil yang menyusul (foto satuan, Live, GIF, Boomerang) → halaman download menunggu
+    var pending = (Array.isArray(body.pending) ? body.pending : []).filter(function (k) { return /^(boomerang|live|gif|shots)$/.test(String(k)); }).slice(0, 4);
     var media = videoId ? [{ k: kind, id: videoId }] : [];
     file.setDescription(JSON.stringify({ layout: body.layout || '', theme: body.theme || '', video: videoId, kind: videoId ? kind : '', media: media, shots: shots, pending: pending, branch: branch, user: who ? who.username : 'kiosk' }));
 
@@ -242,10 +234,23 @@ function doPost(e) {
   }
 }
 
+/* Foto satuan tiap jepretan (maks. 8, JPEG) */
+function saveShots_(list, photoName) {
+  var ids = [];
+  (Array.isArray(list) ? list.slice(0, 8) : []).forEach(function (d, i) {
+    var sb = String(d || '').replace(/^data:image\/jpeg;base64,/i, '');
+    if (!sb || sb.length > MAX_BASE64) return;
+    var by = Utilities.base64Decode(sb);
+    if (((by[0] + 256) % 256) !== 0xFF || ((by[1] + 256) % 256) !== 0xD8) return;
+    ids.push(folder_().createFile(Utilities.newBlob(by, 'image/jpeg', photoName.replace(/\.(jpg|png)$/i, '') + '-foto' + (i + 1) + '.jpg')).getId());
+  });
+  return ids;
+}
+
 /* Tambahkan Live Foto / GIF / Boomerang ke foto yang sudah punya QR */
 function attach_(body, who, keyOk) {
   var kind = String(body.kind || '');
-  if (!/^(boomerang|live|gif)$/.test(kind)) return { ok: false, error: 'Jenis tidak dikenal' };
+  if (!/^(boomerang|live|gif|shots)$/.test(kind)) return { ok: false, error: 'Jenis tidak dikenal' };
   var f = photoFile_(String(body.id || ''));
   if (!f) return { ok: false, error: 'Foto tidak ditemukan' };
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
@@ -254,6 +259,13 @@ function attach_(body, who, keyOk) {
     var owner = meta.user || 'kiosk';
     if (!keyOk && !(who && (who.role === 'super' || who.username === owner))) return { ok: false, error: 'Bukan foto milik akun ini' };
     meta.media = meta.media || [];
+    if (kind === 'shots') {
+      if ((meta.shots || []).length) return { ok: true, dup: true };
+      meta.shots = saveShots_(body.shots, f.getName());
+      meta.pending = (meta.pending || []).filter(function (k) { return k !== 'shots'; });
+      f.setDescription(JSON.stringify(meta));
+      return { ok: true, n: meta.shots.length };
+    }
     if (meta.media.some(function (m) { return m.k === kind; })) return { ok: true, dup: true };
     var id = saveVideo_(body.data, f.getName(), kind);
     if (!id) return { ok: false, error: 'File tidak valid' };

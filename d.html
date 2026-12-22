@@ -113,13 +113,13 @@
     var r = $('retry'); if (r) r.onclick = load;
   }
 
-  function has(k) { return k === 'shots' ? shots.length > 0 : !!items[k] || pending.indexOf(k) >= 0 || !!loadingIds[k]; }
+  function has(k) { return k === 'shots' ? shots.length > 0 || pending.indexOf('shots') >= 0 : !!items[k] || pending.indexOf(k) >= 0 || !!loadingIds[k]; }
   function renderTabs() {
     var seg = $('seg'), list = TABS.filter(function (t) { return has(t.k); });
     seg.hidden = list.length < 2; seg.innerHTML = '';
     list.forEach(function (t) {
       var b = document.createElement('button'); b.className = t.k === cur ? 'on' : '';
-      b.innerHTML = t.label + (t.k === 'shots' ? ' (' + shots.length + ')' : '') + (t.k !== 'shots' && t.k !== 'photo' && !items[t.k] ? '<span class="dot"></span>' : '');
+      b.innerHTML = t.label + (t.k === 'shots' ? ' (' + shots.length + ')' : '') + ((t.k === 'shots' ? !shots.length : t.k !== 'photo' && !items[t.k]) ? '<span class="dot"></span>' : '');
       b.onclick = function () { cur = t.k; render(); };
       seg.appendChild(b);
     });
@@ -131,6 +131,7 @@
     var t = TABS.filter(function (x) { return x.k === cur; })[0];
     $('btnSave').textContent = t.save;
     $('btnShare').hidden = !(cur === 'photo' && items.photo && items.photo.file && navigator.canShare && navigator.canShare({ files: [items.photo.file] }));
+    if (cur === 'shots' && !shots.length) { v.innerHTML = '<div class="wait"><div class="spinner"></div><div class="muted">Foto satuan sedang disiapkan…</div></div>'; $('btnSave').hidden = true; return; }
     if (cur === 'shots') {
       var g = document.createElement('div'); g.className = 'grid';
       shots.forEach(function (s, i) {
@@ -174,12 +175,19 @@
         .catch(function () {}).then(function () { delete loadingIds[m.k]; });
     });
   }
+  var shotIds = {};
+  function loadShots(list) {
+    (list || []).forEach(function (sid, i) {
+      if (shotIds[sid]) return; shotIds[sid] = 1;
+      get(sid).then(function (r) { if (r.ok) { shotArr[i] = mk(r); shots = shotArr.filter(Boolean); renderTabs(); if (cur === 'shots') render(); } }).catch(function () { delete shotIds[sid]; });
+    });
+  }
   function poll() {
     if (!pending.length || pollN++ > 45) { if (pending.length) { pending = []; renderTabs(); if (!items[cur] && cur !== 'shots') { cur = 'photo'; render(); } } return; }
     setTimeout(function () {
       get(id, true).then(function (j) {
         if (!j.ok) return;
-        pending = j.pending || []; loadMedia(j.media); renderTabs(); poll();
+        pending = j.pending || []; loadMedia(j.media); loadShots(j.shots); renderTabs(); poll();
       }).catch(poll);
     }, 4000);
   }
@@ -194,9 +202,7 @@
       var media = (j.media || []).slice();
       if (j.video && !media.some(function (m) { return m.id === j.video; })) media.push({ k: j.kind || 'boomerang', id: j.video }); // QR lama
       loadMedia(media);
-      (j.shots || []).forEach(function (sid, i) {
-        get(sid).then(function (r) { if (r.ok) { shotArr[i] = mk(r); shots = shotArr.filter(Boolean); renderTabs(); if (cur === 'shots') render(); } }).catch(function () {});
-      });
+      loadShots(j.shots);
       $('actions').hidden = false; render(); poll();
       if (j.retentionDays) $('foot').innerHTML = 'Foto tersedia selama ' + j.retentionDays + ' hari, lalu dihapus otomatis.<br>ELS.ID — Pusat Belanja Komputer 🧡';
     }).catch(function () { fail('Gagal memuat foto. Cek koneksi internet.', true); });

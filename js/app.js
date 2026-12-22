@@ -156,7 +156,7 @@
       $('layoutTabs').appendChild(b);
     });
   }
-  const TPL_CATS = [['all', 'Semua'], ['els', '🧡 ELS.ID'], ['spesial', '🎉 Hari Spesial'], ['judul', '✍️ Judul Kekinian'], ['tren', 'Tren & Lucu'], ['tech', 'Teknologi / IT'], ['elegan', 'Elegan & Minimal'], ['seru', 'Seru & Warna']];
+  const TPL_CATS = [['all', 'Semua'], ['els', '🧡 ELS.ID'], ['spesial', '🎉 Hari Spesial'], ['koran', '📰 Koran & Majalah'], ['estetik', '🤍 Estetik'], ['judul', '✍️ Judul Kekinian'], ['tren', 'Tren & Lucu'], ['tech', 'Teknologi / IT'], ['elegan', 'Elegan & Minimal'], ['seru', 'Seru & Warna']];
   const BG_CATS = [['all', 'Semua'], ['studio', 'Studio'], ['estetik', 'Estetik'], ['tech', 'Teknologi'], ['spesial', 'Hari Spesial'], ['kota', 'Kota & Alam'], ['custom', 'Kustom']];
   const catOf = c => (c === 'tahunbaru' ? 'spesial' : c);
   /* Template musiman (mis. Hari Ibu 10–24 Des) tampil paling depan & bertanda */
@@ -227,7 +227,7 @@
     });
     $('tplPicked').textContent = `${themeName(state.theme)} · ${layout().name}`;
   }
-  function goCamera() { state.raw = []; state.shots = []; state.clips = []; state.lives = []; state.bg = 'none'; state.filter = 'normal'; state.filterK = 1; state.effect = 'none'; state.stickers = []; show('camera'); }
+  function goCamera() { setTimeout(() => { if (state.screen === 'camera' || state.screen === 'review') PB.camera.loadSegmenter(); }, MOBILE ? 4000 : 2500); state.raw = []; state.shots = []; state.clips = []; state.lives = []; state.bg = 'none'; state.filter = 'normal'; state.filterK = 1; state.effect = 'none'; state.stickers = []; show('camera'); }
   $('btnToCamera').addEventListener('click', goCamera);
 
   /* ---------- KAMERA ---------- */
@@ -354,6 +354,11 @@
     tick();
     return () => { on = false; clearTimeout(tm); return frames; };
   }
+  /* lebar foto yang benar-benar dibutuhkan: slot terlebar × skala ekspor 4K (lebih besar = hanya memperlambat) */
+  function needW() {
+    const L = layout(), sw = Math.max(...L.panels.flatMap(p => p.slots.map(s => s.w)));
+    return Math.max(720, Math.ceil(sw * 2160 / (L.cw || 1200)));
+  }
   /* Rekam klip Boomerang ±1,1 dtk per foto */
   async function recordClip(aspect, mode) {
     const M = MODES[mode] || MODES.boomerang, frames = [], gap = 1000 / M.fps;
@@ -385,7 +390,7 @@
         $('liveBadge').hidden = !stopLive;
         await countdown(Math.max(1, +S.countdown || 3));
         const pre = stopLive ? stopLive() : null; $('liveBadge').hidden = true;
-        const still = grab(L.aspect); // foto tajam resolusi penuh (+ filter wajah)
+        const still = grab(L.aspect, needW()); // foto tajam secukupnya untuk ekspor 4K (+ filter wajah) → olah latar/efek jauh lebih cepat
         if (pre && pre.length > 3) state.lives.push(pre);
         if (boom) {
           $('recBadge').hidden = false; beep(520, .1, 'triangle');
@@ -830,10 +835,7 @@
       $('resultTitle').innerHTML = escapeHtml($('resultTitle').textContent) + `<span class="q-badge">${Q.name}</span>`;
       const imgUrl = URL.createObjectURL(state.finalBlob);
       $('resultImg').src = imgUrl; $('printImg').src = imgUrl;
-      // foto satuan (tiap jepretan, dengan latar/efek/filter) untuk diunduh masing-masing
-      const singles = singleShots(1440);
-      for (const c of singles) { state.singles.push(await toBlob(c, 'image/jpeg', .9)); await frame(); }
-      if (myId !== state.uploadId) return;
+      const singles = singleShots(1440); // foto satuan dikirim setelah QR tampil
       startResultTimer();
       await doUpload(myId); // QR langsung muncul; Live & GIF menyusul
       if (myId !== state.uploadId) return;
@@ -842,7 +844,7 @@
   }
 
   /* daftar hasil gerak yang akan dibuat untuk sesi ini */
-  const extrasPlan = () => [state.lives.length ? 'live' : null, state.raw.length >= 2 ? 'gif' : null, state.clips.length ? 'boomerang' : null].filter(Boolean);
+  const extrasPlan = () => ['shots', state.lives.length ? 'live' : null, state.raw.length >= 2 ? 'gif' : null, state.clips.length ? 'boomerang' : null].filter(Boolean);
 
   /* Foto satuan: tiap jepretan dipotong sesuai slot + filter, sisi terpanjang maks. `max` px */
   function singleShots(max) {
@@ -866,9 +868,13 @@
   /* Setelah QR tampil: buat Live Foto, GIF & Boomerang satu per satu lalu kirim ke server */
   async function makeExtras(myId, singles) {
     const plan = extrasPlan();
-    if (!plan.length) return;
     const names = { live: 'Live Foto', gif: 'GIF', boomerang: 'Boomerang' };
+    // 1) foto satuan
+    extrasNote('⏳ Menyiapkan foto satuan…');
+    for (const c of singles) { state.singles.push(await toBlob(c, 'image/jpeg', .9)); await frame(); if (myId !== state.uploadId) return; }
+    await attachShots(myId);
     for (const kind of plan) {
+      if (kind === 'shots') continue;
       if (myId !== state.uploadId) return;
       extrasNote(`⏳ Menyiapkan ${names[kind]}…`);
       try {
@@ -893,6 +899,14 @@
     const n = Object.keys(state.media).length;
     if (!PB.cam.isMobile && n) { $('btnDownloadVideo').hidden = false; $('btnDownloadVideo').textContent = '🎞️ Unduh ' + Object.keys(state.media).map(k => OUT[k].label).join(' & '); }
     if (PB.cam.isMobile && n) $('btnDownloadLocal').textContent = '⬇ Simpan Semua ke HP';
+  }
+  async function attachShots(myId) {
+    if (!state.serverId || state.attached.shots || !state.singles.length) return;
+    try {
+      const shots = []; for (const b of state.singles) shots.push(await blobToDataUrl(b));
+      const j = await postServer({ action: 'attach', token: auth && auth.token, key: S.uploadKey, id: state.serverId, kind: 'shots', shots });
+      if (myId === state.uploadId && j.ok) state.attached.shots = true;
+    } catch (e) { console.warn('attach shots', e); }
   }
   async function attachMedia(kind, myId) {
     const blob = state.media[kind];
@@ -932,7 +946,8 @@
       proc[i] = [];
       for (let k = 0; k < n; k++) {
         const src = clips[i][k]; let c = src;
-        if (bg.id !== 'none') { try { c = PB.camera.composite(c, await PB.camera.maskFor(c), bg); } catch (e) { /* pakai asli */ } }
+        // masker mode cepat; bingkai ganjil memakai masker bingkai sebelumnya (gerak 0,1 dtk nyaris sama) → 2× lebih cepat
+        if (bg.id !== 'none') { try { const ms = k % 2 && k < n - 1 ? clips[i][k - 1] : src; c = PB.camera.composite(c, await PB.camera.maskFor(ms, { fast: true }), bg); } catch (e) { /* pakai asli */ } }
         c = withFx(c, src);
         try { c = fx.apply(c, i); } catch (e) { /* abaikan */ }
         proc[i][k] = c; await step();
@@ -1007,8 +1022,7 @@
     setQrState('loading', 'Menyiapkan QR…');
     try {
       const payload = { action: 'upload', token: auth && auth.token, key: S.uploadKey, image: await blobToDataUrl(state.finalBlob), layout: state.layout, theme: state.theme,
-        shots: [], pending: extrasPlan() };
-      for (const b of state.singles || []) payload.shots.push(await blobToDataUrl(b));
+        pending: extrasPlan() };
       const j = await postServer(payload);
       if (myId !== state.uploadId) return;
       if (j.auth === false) throw new Error(j.error);
@@ -1016,6 +1030,7 @@
       drawQr((S.downloadPage || PB.DEFAULTS.downloadPage) + '?id=' + encodeURIComponent(j.id));
       setQrState('qr');
       state.qrBase = j.retentionDays ? `Tersedia selama ${j.retentionDays} hari.` : ''; renderQrNote();
+      await attachShots(myId);
       for (const k of Object.keys(state.media)) await attachMedia(k, myId); // hasil yang sudah jadi sebelum QR (coba lagi)
     } catch (e) {
       if (myId !== state.uploadId) return;
