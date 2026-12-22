@@ -209,7 +209,7 @@
     });
   }
   const TPL_CATS = [['all', 'Semua'], ['els', '🧡 ELS.ID'], ['spesial', '🎉 Hari Spesial'], ['koran', '📰 Koran & Majalah'], ['estetik', '🤍 Estetik'], ['lucu', '😂 Lucu'], ['anime', '🍥 Anime'], ['judul', '✍️ Judul Kekinian'], ['tren', 'Tren & Lucu'], ['tech', 'Teknologi / IT'], ['elegan', 'Elegan & Minimal'], ['seru', 'Seru & Warna']];
-  const BG_CATS = [['all', 'Semua'], ['gradasi', '🌈 Gradasi'], ['soft', '🌸 Soft'], ['pola', '🎀 Pola Lucu'], ['tirai', '🎭 Tirai'], ['studio', '📷 Studio'], ['estetik', '🤍 Estetik'], ['tech', '💻 Teknologi'], ['spesial', '🎉 Hari Spesial'], ['kota', '🏞️ Kota & Alam'], ['custom', '🖼️ Kustom']];
+  const BG_CATS = [['all', 'Semua'], ['box', '📦 Photo Box'], ['gradasi', '🌈 Gradasi'], ['soft', '🌸 Soft'], ['pola', '🎀 Pola Lucu'], ['tirai', '🎭 Tirai'], ['studio', '📷 Studio'], ['estetik', '🤍 Estetik'], ['tech', '💻 Teknologi'], ['spesial', '🎉 Hari Spesial'], ['kota', '🏞️ Kota & Alam'], ['custom', '🖼️ Kustom']];
   const catOf = c => (c === 'tahunbaru' ? 'spesial' : c);
   /* Template musiman (mis. Hari Ibu 10–24 Des) tampil paling depan & bertanda */
   function inSeason(t) {
