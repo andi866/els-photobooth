@@ -73,6 +73,7 @@ function run(sg, img, auto, mode) {
     const ms = result.confidenceMasks; if (!ms || !ms[0]) return;
     const m = ms[0], arr = m.getAsFloat32Array(), inv = auto ? decideInvert(arr, m.width, m.height, mode) : true;
     out = { w: m.width, h: m.height, a: Float32Array.from(arr, v => inv ? 1 - v : v) };
+    if (!auto && ms.length >= 6 && ms[5]) out.acc = Float32Array.from(ms[5].getAsFloat32Array()); // multiclass: 5 = aksesori/benda lain
   });
   return out;
 }
@@ -105,6 +106,9 @@ function mask(d) {
   if (helper && !d.noHelper && !d.fast) { // lengkapi tepi tubuh yang terlewat, hanya di dekat tubuh
     let Bm = null; try { Bm = run(helper, small, true, d.maskMode); } catch (e) { /* */ }
     if (Bm && Bm.w === A.w && Bm.h === A.h) {
+      // "aksesori" versi model multiclass sering menyambar benda di belakang kepala (hiasan dinding, lampu, sandaran).
+      // Pertahankan hanya bila model orang (selfie) juga setuju → hijab/topi/kacamata tetap, benda latar dibuang.
+      if (A.acc && (d.opts || {}).acc !== false) for (let i = 0; i < A.a.length; i++) { const v = A.a[i] - A.acc[i] * (1 - Bm.a[i]); A.a[i] = v < 0 ? 0 : v; }
       // hanya bagian yang SANGAT yakin & menempel tubuh (cegah "sayap" latar di samping kepala)
       const o = d.opts || {}, hmin = o.hmin == null ? .8 : o.hmin;
       const near = dilate(A.a, A.w, A.h, Math.max(2, Math.round(Math.max(A.w, A.h) * (o.hdil || .03))));
@@ -117,12 +121,15 @@ function mask(d) {
   for (let i = 0; i < n; i++) { R[i] = full[i * 4] / 255; G[i] = full[i * 4 + 1] / 255; B[i] = full[i * 4 + 2] / 255; }
   const r = Math.max(4, Math.round(Math.max(gw, gh) / 120));
   const Q = guidedColor(R, G, B, P, gw, gh, r, .0012);
-  // 3) kontras tepi: inti tubuh pasti penuh (orang tidak terhapus), sisa latar tipis dibuang
-  const core = P; const alpha = new Uint8Array(n);
+  // 3) kontras tepi: sisa latar tipis dibuang, TAPI bagian yang diyakini model sebagai orang tidak boleh terkikis
+  //    oleh pencocokan warna (hijab/rambut/baju yang warnanya mirip dinding dulu ikut terpotong)
+  //    Sebaliknya, di area yang menurut model jelas latar (P rendah), pencocokan warna tidak boleh "menumbuhkan" orang
+  //    (dinding abu-abu di atas hijab abu-abu dulu lolos tidak terganti).
+  const o3 = d.opts || {}, lo = o3.lo != null ? o3.lo : .3, keep = o3.keep == null ? .45 : o3.keep, capK = o3.cap == null ? 1.6 : o3.cap, alpha = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     let v = Q[i] * .75 + P[i] * .25;
-    if (core[i] > .85) v = Math.max(v, core[i]);          // bagian tubuh yang yakin → tidak boleh berlubang
-    const lo = d.opts && d.opts.lo != null ? d.opts.lo : .3;
+    if (capK) { const cap = P[i] * capK + .15; if (v > cap) v = cap; }       // P < ~.1 → pasti latar
+    const k = (P[i] - keep) / .3; if (k > 0) v = Math.max(v, lo + .45 * (k > 1 ? 1 : k)); // P ≥ .75 → pasti penuh
     let t = (v - lo) / .45; t = t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
     alpha[i] = Math.round(t * 255);
   }

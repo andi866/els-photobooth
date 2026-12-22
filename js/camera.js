@@ -147,7 +147,7 @@
   function loadSegWorker() {
     return new Promise((resolve, reject) => {
       let w;
-      try { w = new Worker(new URL('js/seg-worker.js?v=20261231a', location.href)); } catch (e) { reject(e); return; }
+      try { w = new Worker(new URL('js/seg-worker.js?v=20261231b', location.href)); } catch (e) { reject(e); return; }
       const to = setTimeout(() => { try { w.terminate(); } catch (x) { /* */ } reject(new Error('seg worker timeout')); }, 60000);
       w.onerror = e => { clearTimeout(to); try { w.terminate(); } catch (x) { /* */ } reject(new Error(e.message || 'seg worker error')); };
       w.onmessage = e => {
@@ -308,7 +308,7 @@
     const out = document.createElement('canvas'); out.width = gw; out.height = gh;
     const ox = out.getContext('2d'), od = ox.createImageData(gw, gh), dd = od.data;
     for (let i = 0; i < n; i++) {
-      let v = Math.min(1, Math.max(0, Q[i] * .75 + P[i] * .25)); if (P[i] > .85) v = Math.max(v, P[i]);
+      let v = Math.min(1, Math.max(0, Q[i] * .75 + P[i] * .25)); v = Math.min(v, P[i] * 1.6 + .15); /* latar jelas tak ikut */ const k = (P[i] - .45) / .3; if (k > 0) v = Math.max(v, .3 + .45 * Math.min(1, k)); // orang yakin tak terkikis
       let t = (v - .3) / .45;
       t = t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
       dd[i * 4] = dd[i * 4 + 1] = dd[i * 4 + 2] = 255; dd[i * 4 + 3] = t * 255;
