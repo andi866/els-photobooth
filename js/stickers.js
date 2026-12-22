@@ -619,6 +619,316 @@
     c.beginPath(); edge(0); edge(hh * 2, true); c.closePath(); fs(c, null, 10);
   });
 
+  /* ===== ANIME: karakter orisinal ELS (desain sendiri, bukan karakter anime mana pun) ===== */
+  const SKIN = ['#ffe9dc', '#ffd2bd', '#f5b79c'];
+  function animeEye(c, x, y, w, h, iris, sd, lash) {
+    c.save(); c.beginPath(); c.ellipse(x, y, w, h, 0, 0, TAU); c.fillStyle = '#fff'; c.fill(); c.clip();
+    c.beginPath(); c.ellipse(x, y + h * .12, w * .88, h * .92, 0, 0, TAU); c.fillStyle = lg(c, 0, y - h, 0, y + h, [iris[1], iris[0], iris[0]]); c.fill();
+    c.beginPath(); c.ellipse(x, y + h * .22, w * .44, h * .5, 0, 0, TAU); c.fillStyle = INK; c.fill();
+    c.fillStyle = 'rgba(45,27,61,.28)'; c.fillRect(x - w, y - h, w * 2, h * .38);
+    c.restore();
+    c.fillStyle = '#fff'; circ(c, x - w * .3, y - h * .26, w * .34); c.fill(); circ(c, x + w * .36, y + h * .4, w * .15); c.fill();
+    c.strokeStyle = INK; c.lineCap = 'round'; c.lineWidth = 10;
+    c.beginPath(); c.ellipse(x, y, w * 1.06, h * 1.03, 0, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+    if (lash) { c.lineWidth = 8; c.beginPath(); c.moveTo(x + sd * w * .96, y - h * .42); c.lineTo(x + sd * w * 1.42, y - h * .7); c.stroke(); }
+  }
+  function chibiHead(c, o) {
+    [-1, 1].forEach(d => { c.beginPath(); c.ellipse(d * 116, -6, 20, 26, 0, 0, TAU); fs(c, SKIN[1]); });
+    c.beginPath(); c.ellipse(0, -22, 120, 112, 0, 0, TAU); fs(c, lg(c, 0, -130, 0, 90, SKIN));
+    c.fillStyle = 'rgba(255,110,140,.42)'; [-1, 1].forEach(d => { c.beginPath(); c.ellipse(d * 72, 34, 22, 12, 0, 0, TAU); c.fill(); });
+    if (o.freckle) { c.fillStyle = 'rgba(170,90,60,.55)'; [-1, 1].forEach(d => [[0, 0], [12, 6], [-8, 9]].forEach(([a, b]) => { circ(c, d * (72 + a), 26 + b, 3.5); c.fill(); })); }
+    [-1, 1].forEach(d => animeEye(c, d * 46, 4, 28, o.eyeH || 38, o.iris, d, o.lash));
+    c.strokeStyle = o.brow || INK; c.lineWidth = 9; c.lineCap = 'round';
+    [-1, 1].forEach(d => { c.beginPath(); if (o.fierce) { c.moveTo(d * 72, -54); c.lineTo(d * 24, -40); } else { c.moveTo(d * 68, -50); c.quadraticCurveTo(d * 46, -62, d * 24, -52); } c.stroke(); });
+    c.lineWidth = 7; c.strokeStyle = INK;
+    if (o.mouth === 'grin') {
+      c.beginPath(); c.moveTo(-32, 50); c.quadraticCurveTo(0, 56, 32, 50); c.quadraticCurveTo(26, 96, 0, 96); c.quadraticCurveTo(-26, 96, -32, 50); c.closePath(); c.fillStyle = '#8a2234'; c.fill();
+      c.save(); c.clip(); c.fillStyle = '#ff8fa3'; c.beginPath(); c.ellipse(0, 96, 22, 16, 0, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.fillRect(-32, 48, 64, 10); c.restore(); c.stroke();
+    } else { c.beginPath(); c.moveTo(-18, 56); c.quadraticCurveTo(0, 74, 18, 56); c.stroke(); }
+  }
+  function torso(c, fill) { c.beginPath(); c.moveTo(-66, 72); c.quadraticCurveTo(-112, 92, -116, 172); c.lineTo(116, 172); c.quadraticCurveTo(112, 92, 66, 72); c.closePath(); fs(c, fill); }
+  function neck(c) { rr(c, -24, 58, 48, 34, 10); fs(c, SKIN[2], 6); }
+  const ANIME_CHAR = { ol: 16 };
+
+  add('anime', 'ch-kai', 'Kapten Kai', c => { // bajak laut orisinal: rambut toska ikal, topi tricorne lambang ELS, bintik pipi
+    const hair = lg(c, 0, -140, 0, 80, ['#5ee6d0', '#1fb5a3', '#137d77']);
+    [-1, 1].forEach(d => { circ(c, d * 112, 18, 34); fs(c, hair); circ(c, d * 100, 58, 26); fs(c, hair); });
+    torso(c, lg(c, 0, 70, 0, 172, ['#34508f', '#1b2a52']));
+    c.beginPath(); c.moveTo(-36, 72); c.lineTo(36, 72); c.lineTo(0, 140); c.closePath(); fs(c, '#fff', 6);
+    [[-52, 118], [-58, 150], [52, 118], [58, 150]].forEach(([x, y]) => { circ(c, x, y, 8); fs(c, '#ffd23f', 5); });
+    neck(c); chibiHead(c, { iris: ['#ffb347', '#d96a00'], mouth: 'grin', freckle: true, brow: '#0f5c57' });
+    union(c, [k => { k.beginPath(); k.ellipse(0, -84, 120, 56, 0, Math.PI, TAU); k.closePath(); }].concat([-4, -3, -2, -1, 0, 1, 2, 3, 4].map(i => k => circ(k, i * 26, -66 + Math.abs(i) * 5, 24))), hair);
+    c.beginPath(); c.moveTo(-172, -78); c.quadraticCurveTo(-150, -186, 0, -180); c.quadraticCurveTo(150, -186, 172, -78); c.quadraticCurveTo(90, -112, 0, -100); c.quadraticCurveTo(-90, -112, -172, -78); c.closePath();
+    fs(c, lg(c, 0, -186, 0, -80, ['#3a4f8a', '#1d2950']));
+    c.strokeStyle = '#ffd23f'; c.lineWidth = 9; c.beginPath(); c.moveTo(-160, -84); c.quadraticCurveTo(-90, -116, 0, -106); c.quadraticCurveTo(90, -116, 160, -84); c.stroke();
+    circ(c, 0, -142, 28); fs(c, lg(c, 0, -170, 0, -114, ['#ffb057', '#ff6a1f']), 7);
+    txt(c, 'e', 0, -144, { size: 44, fam: POP, weight: 800, fill: '#fff' });
+    gloss(c, -80, -150, 34, 9, -.25, .35);
+    circ(c, -124, 30, 9); fs(c, '#ffd23f', 5);
+  }, ANIME_CHAR);
+
+  add('anime', 'ch-rin', 'Ninja Rin', c => { // ninja orisinal: rambut lavender sanggul dua, syal pink, jepit bintang
+    const hair = lg(c, 0, -170, 0, 60, ['#efe2ff', '#b89cf0', '#8a6cd6']);
+    [-1, 1].forEach(d => { circ(c, d * 94, -124, 44); fs(c, hair); rr(c, d * 94 - 22, -92, 44, 14, 7); fs(c, '#ff7eb6', 5); });
+    c.beginPath(); c.ellipse(0, -24, 130, 124, 0, 0, TAU); fs(c, hair);
+    torso(c, lg(c, 0, 70, 0, 172, ['#5a3482', '#2e1847']));
+    c.beginPath(); c.moveTo(-40, 76); c.lineTo(10, 150); c.lineTo(-6, 172); c.lineTo(-58, 96); c.closePath(); fs(c, '#8f6cc8', 6);
+    neck(c);
+    rr(c, -62, 64, 124, 30, 15); fs(c, lg(c, 0, 64, 0, 94, ['#ffa3cd', '#ff5c9d']), 7);
+    c.beginPath(); c.moveTo(44, 84); c.quadraticCurveTo(110, 110, 132, 160); c.lineTo(104, 164); c.quadraticCurveTo(90, 124, 30, 92); c.closePath(); fs(c, '#ff5c9d', 7);
+    chibiHead(c, { iris: ['#7ee0c3', '#16866a'], mouth: 'smile', lash: true, brow: '#6a4fb0' });
+    c.beginPath(); c.moveTo(-124, -14); c.quadraticCurveTo(-134, -138, 0, -144); c.quadraticCurveTo(134, -138, 124, -14);
+    [[104, -46], [84, -70], [62, -40], [38, -72], [16, -44], [-8, -76], [-32, -46], [-56, -72], [-80, -42], [-102, -64]].forEach(([x, y]) => c.lineTo(x, y));
+    c.closePath(); fs(c, hair);
+    [-1, 1].forEach(d => { c.beginPath(); c.moveTo(d * 122, -30); c.quadraticCurveTo(d * 132, 40, d * 112, 96); c.quadraticCurveTo(d * 100, 40, d * 96, -24); c.closePath(); fs(c, hair); });
+    gloss(c, -50, -110, 36, 10, -.35, .45);
+    c.save(); c.translate(78, -96); c.rotate(.2); starP(c, 0, 0, 22, 10); fs(c, '#ffd23f', 6); c.restore();
+  }, ANIME_CHAR);
+
+  add('anime', 'ch-taro', 'Taro Semangat', c => { // petarung orisinal: rambut merah runcing, ikat kepala ELS, jaket hijau, kepal tangan
+    const hair = lg(c, 0, -190, 0, 20, ['#ff8a7a', '#e2312f', '#9e1520']);
+    c.beginPath(); const sp = 13;
+    for (let i = 0; i <= sp * 2; i++) { const a = Math.PI * (.92 + 1.16 * i / (sp * 2)), r = i % 2 ? 128 : 186 - Math.abs(i - sp) * 3; c.lineTo(Math.cos(a) * r, -40 + Math.sin(a) * r * .95); }
+    c.closePath(); fs(c, hair);
+    torso(c, lg(c, 0, 70, 0, 172, ['#4fd18f', '#1e8a55']));
+    c.strokeStyle = '#ff8a1f'; c.lineWidth = 8; c.beginPath(); c.moveTo(0, 92); c.lineTo(0, 172); c.stroke();
+    [-1, 1].forEach(d => { c.beginPath(); c.moveTo(d * 10, 70); c.lineTo(d * 62, 66); c.lineTo(d * 44, 104); c.closePath(); fs(c, '#2fb36f', 6); });
+    neck(c); chibiHead(c, { iris: ['#c0703a', '#5a2d0c'], mouth: 'grin', fierce: true, eyeH: 34, brow: '#7a1018' });
+    c.beginPath(); c.moveTo(-122, -52); c.lineTo(-112, -112); c.quadraticCurveTo(0, -150, 112, -112); c.lineTo(122, -52);
+    [[96, -30], [74, -70], [50, -26], [24, -72], [0, -28], [-24, -72], [-50, -28], [-74, -70], [-98, -32]].forEach(([x, y]) => c.lineTo(x, y));
+    c.closePath(); fs(c, hair);
+    [[0, 0], [14, 22]].forEach(([dx, dy]) => { c.beginPath(); c.moveTo(118, -72); c.quadraticCurveTo(150 + dx, -92 + dy, 176, -60 + dy); c.lineTo(168, -40 + dy); c.quadraticCurveTo(144 + dx, -66 + dy, 116, -52); c.closePath(); fs(c, '#f4f1ea', 6); });
+    c.beginPath(); c.moveTo(-124, -66); c.quadraticCurveTo(0, -116, 124, -66); c.lineTo(122, -40); c.quadraticCurveTo(0, -88, -122, -40); c.closePath(); fs(c, lg(c, 0, -100, 0, -40, ['#ffffff', '#ddd6c8']), 7);
+    circ(c, 0, -70, 21); fs(c, '#ff6a1f', 6);
+    txt(c, 'ELS', 0, -71, { size: 19, fam: POP, weight: 800, fill: '#fff' });
+    circ(c, 132, 112, 38); fs(c, lg(c, 100, 80, 160, 150, SKIN));
+    c.strokeStyle = INK; c.lineWidth = 5; [-14, 2, 18].forEach(y => { c.beginPath(); c.moveTo(108, 100 + y); c.lineTo(132, 100 + y); c.stroke(); });
+    [[-150, -150], [160, 20], [-160, 60]].forEach(([x, y], i) => twinkle(c, x, y, 18 + i * 4, '#ffe066'));
+  }, ANIME_CHAR);
+
+  add('anime', 'ch-momo', 'Momo Neko', c => { // maskot kucing orisinal: putih, tambalan oranye, kalung lonceng
+    const fur = lg(c, 0, -150, 0, 160, ['#ffffff', '#f4eee8', '#e2d8ce']);
+    c.beginPath(); c.ellipse(0, 124, 104, 56, 0, Math.PI, TAU); c.lineTo(104, 172); c.lineTo(-104, 172); c.closePath(); fs(c, fur);
+    [-1, 1].forEach(d => { c.beginPath(); c.moveTo(d * 40, -112); c.lineTo(d * 108, -168); c.lineTo(d * 124, -64); c.closePath(); fs(c, d > 0 ? '#ffa04d' : fur);
+      c.beginPath(); c.moveTo(d * 62, -110); c.lineTo(d * 102, -142); c.lineTo(d * 110, -86); c.closePath(); c.fillStyle = '#ffb3c8'; c.fill(); });
+    c.beginPath(); c.ellipse(0, -14, 140, 116, 0, 0, TAU); fs(c, fur);
+    c.save(); c.beginPath(); c.ellipse(0, -14, 140, 116, 0, 0, TAU); c.clip(); c.fillStyle = 'rgba(255,150,70,.92)'; c.beginPath(); c.ellipse(96, -86, 84, 70, .4, 0, TAU); c.fill(); c.restore();
+    c.beginPath(); c.ellipse(0, -14, 140, 116, 0, 0, TAU); fs(c, null);
+    [-1, 1].forEach(d => animeEye(c, d * 50, -2, 30, 36, ['#7cc6ff', '#2f6fd6'], d, false));
+    c.fillStyle = 'rgba(255,110,140,.42)'; [-1, 1].forEach(d => { c.beginPath(); c.ellipse(d * 86, 36, 20, 11, 0, 0, TAU); c.fill(); });
+    c.beginPath(); c.moveTo(-9, 30); c.lineTo(9, 30); c.lineTo(0, 40); c.closePath(); fs(c, '#ff8fab', 5);
+    c.strokeStyle = INK; c.lineWidth = 6; c.lineCap = 'round';
+    c.beginPath(); c.arc(-12, 46, 12, .1 * Math.PI, .95 * Math.PI); c.stroke(); c.beginPath(); c.arc(12, 46, 12, .05 * Math.PI, .9 * Math.PI); c.stroke();
+    c.lineWidth = 4; [-1, 1].forEach(d => [-10, 6].forEach(y => { c.beginPath(); c.moveTo(d * 104, 28 + y); c.lineTo(d * 156, 20 + y * 1.6); c.stroke(); }));
+    rr(c, -70, 92, 140, 20, 10); fs(c, '#ff5c5c', 6); circ(c, 0, 118, 16); fs(c, lg(c, 0, 102, 0, 134, ['#fff3a3', '#ffb000']), 6);
+    [-1, 1].forEach(d => { circ(c, d * 64, 150, 26); fs(c, fur, 7); c.fillStyle = '#ffb3c8'; circ(c, d * 64, 154, 8); c.fill(); });
+  }, ANIME_CHAR);
+
+  /* ===== ANIME: ikon umum ===== */
+  add('anime', 'an-sugoi', 'Sugoi!', c => {
+    c.beginPath(); const n = 18; for (let i = 0; i < n * 2; i++) { const a = i / (n * 2) * TAU, r = i % 2 ? 128 : 170; c.lineTo(Math.cos(a) * r * 1.05, Math.sin(a) * r * .78); } c.closePath();
+    fs(c, lg(c, 0, -130, 0, 130, ['#fff36b', '#ffc300', '#ff8a00']));
+    txt(c, 'SUGOI!', 0, 4, { size: 104, fam: BEB, weight: 400, ls: .04, skew: -.12, fill: '#fff', stroke: INK, sw: 15, maxW: 260 });
+  }, { text: true });
+  add('anime', 'an-kesal', 'Kesal!', c => { // urat kesal ala manga (simbol umum)
+    c.save(); c.rotate(.3);
+    [0, 1, 2, 3].forEach(q => { c.save(); c.rotate(q * Math.PI / 2); c.beginPath(); c.moveTo(22, -110); c.quadraticCurveTo(26, -26, 110, -22); c.lineTo(110, -62); c.quadraticCurveTo(62, -64, 60, -110); c.closePath(); fs(c, lg(c, 0, -110, 0, 0, ['#ff6b6b', '#d00000']), 10); c.restore(); });
+    c.restore();
+  });
+  add('anime', 'an-keringat', 'Keringat', c => {
+    c.beginPath(); c.moveTo(0, -160); c.bezierCurveTo(40, -80, 120, 0, 110, 70); c.bezierCurveTo(100, 150, -100, 150, -110, 70); c.bezierCurveTo(-120, 0, -40, -80, 0, -160); c.closePath();
+    fs(c, lg(c, -100, -150, 100, 150, ['#d6f3ff', '#6cc6ff', '#2f8ae0']));
+    gloss(c, -48, 40, 22, 46, .25, .7); gloss(c, 40, 110, 10, 8, 0, .6);
+  });
+  add('anime', 'an-onigiri', 'Onigiri', c => {
+    roundShape(c, k => { k.beginPath(); k.moveTo(0, -150); k.lineTo(150, 120); k.lineTo(-150, 120); k.closePath(); }, lg(c, 0, -150, 0, 120, ['#ffffff', '#f1efe9']), 60);
+    rr(c, -82, 40, 164, 110, 12); fs(c, lg(c, 0, 40, 0, 150, ['#2f4a3a', '#14261c']));
+    face(c, 0, -10, 120);
+  });
+  add('anime', 'an-ramen', 'Ramen', c => {
+    [-1, 1].forEach(d => { c.save(); c.translate(d * 40 + 40, -60); c.rotate(.5 + d * .08); rr(c, -7, -120, 14, 170, 7); fs(c, '#c98b4b', 5); c.restore(); });
+    c.beginPath(); c.ellipse(0, 10, 160, 40, 0, 0, TAU); fs(c, '#ffe2a8');
+    c.strokeStyle = '#e8b85a'; c.lineWidth = 7; for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(-120 + i * 22, 0); c.bezierCurveTo(-80 + i * 22, -20, -60 + i * 22, 30, -20 + i * 22, 10); c.stroke(); }
+    c.beginPath(); c.ellipse(70, 2, 34, 24, -.3, 0, TAU); fs(c, '#fff', 6); circ(c, 72, 2, 13); fs(c, '#ffb000', 0);
+    c.beginPath(); c.moveTo(-160, 10); c.quadraticCurveTo(-150, 160, 0, 160); c.quadraticCurveTo(150, 160, 160, 10); c.closePath(); fs(c, lg(c, 0, 10, 0, 160, ['#ff6b5e', '#c81d25']));
+    c.strokeStyle = '#fff'; c.lineWidth = 7; c.beginPath(); for (let i = 0; i < 6; i++) { const x = -100 + i * 40; c.moveTo(x, 70); c.lineTo(x + 20, 70); c.lineTo(x + 20, 92); c.lineTo(x + 40, 92); } c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 8; [-50, 0, 50].forEach(x => { c.beginPath(); c.moveTo(x, -40); c.bezierCurveTo(x - 20, -70, x + 20, -90, x, -130); c.stroke(); });
+  });
+  add('anime', 'an-shuriken', 'Shuriken', c => {
+    c.save(); c.rotate(.3); c.beginPath(); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, r = i % 2 ? 44 : 168; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath();
+    fs(c, lg(c, -160, -160, 160, 160, ['#eef2f8', '#9aa6ba', '#5b6578'])); circ(c, 0, 0, 26); fs(c, '#2d3340', 7); circ(c, 0, 0, 11); c.fillStyle = '#fff'; c.fill(); c.restore();
+  });
+  add('anime', 'an-peti', 'Peti Harta', c => {
+    [[-90, -96], [-40, -120], [20, -110], [80, -100], [-10, -88]].forEach(([x, y]) => { circ(c, x, y, 26); fs(c, rg(c, x, y, 28, ['#fff3a3', '#ffc300', '#d18a00'], x - 8, y - 8), 6); });
+    rr(c, -150, -70, 300, 70, 30); fs(c, lg(c, 0, -70, 0, 0, ['#b8692e', '#7a3e16']));
+    rr(c, -150, -6, 300, 150, 16); fs(c, lg(c, 0, -6, 0, 150, ['#a65a24', '#6b3410']));
+    [-104, 104].forEach(x => { rr(c, x - 14, -70, 28, 214, 6); fs(c, '#ffc300', 6); });
+    rr(c, -26, -18, 52, 56, 10); fs(c, '#ffd23f', 6); circ(c, 0, 8, 8); c.fillStyle = INK; c.fill();
+    twinkle(c, 140, -130, 26, '#fff6b0'); twinkle(c, -150, -140, 18, '#fff');
+  });
+  add('anime', 'an-kapal', 'Kapal ELS', c => {
+    c.strokeStyle = INK; c.lineWidth = 12; c.beginPath(); c.moveTo(0, 70); c.lineTo(0, -168); c.stroke();
+    c.beginPath(); c.moveTo(10, -150); c.quadraticCurveTo(140, -80, 120, 40); c.lineTo(10, 40); c.closePath(); fs(c, lg(c, 0, -150, 0, 40, ['#ffffff', '#ffe2c4']));
+    c.beginPath(); c.moveTo(-10, -120); c.quadraticCurveTo(-110, -50, -100, 30); c.lineTo(-10, 30); c.closePath(); fs(c, lg(c, 0, -120, 0, 30, ['#ffb057', '#ff6a1f']));
+    txt(c, 'e', 62, -40, { size: 70, fam: POP, weight: 800, fill: '#ff6a1f' });
+    c.beginPath(); c.moveTo(-160, 60); c.lineTo(160, 60); c.lineTo(118, 140); c.lineTo(-118, 140); c.closePath(); fs(c, lg(c, 0, 60, 0, 140, ['#a65a24', '#6b3410']));
+    c.beginPath(); c.moveTo(-6, -168); c.lineTo(-6, -190); c.lineTo(-60, -176); c.lineTo(-6, -160); c.closePath(); fs(c, '#ff5c5c', 6);
+    c.strokeStyle = '#4cc9f0'; c.lineWidth = 10; c.beginPath(); for (let x = -170; x <= 130; x += 40) { c.moveTo(x, 160); c.quadraticCurveTo(x + 10, 146, x + 20, 160); c.quadraticCurveTo(x + 30, 174, x + 40, 160); } c.stroke();
+  }, { text: true });
+  add('anime', 'an-saiko', 'Saikō!', c => { // "terbaik" dalam bahasa Jepang
+    circ(c, 0, 0, 160); fs(c, rg(c, 0, 0, 170, ['#ff6b5e', '#d00000']), 10);
+    c.strokeStyle = '#fff'; c.lineWidth = 6; circ(c, 0, 0, 134); c.stroke();
+    txt(c, '最高', 0, -16, { size: 116, fam: '"Yu Gothic", "Hiragino Sans", "Noto Sans JP", sans-serif', weight: 900, fill: '#fff', maxW: 230 });
+    txt(c, 'SAIKŌ!', 0, 92, { size: 40, fam: BEB, weight: 400, ls: .2, fill: '#ffe066' });
+  }, { text: true });
+
+  /* ===== LUCU: tambahan ===== */
+  add('lucu', 'beruang', 'Beruang', c => {
+    const f = lg(c, 0, -150, 0, 150, ['#d9a070', '#b0743f', '#8a5426']);
+    [-1, 1].forEach(d => { circ(c, d * 104, -104, 48); fs(c, f); circ(c, d * 104, -104, 24); c.fillStyle = '#f3c9a8'; c.fill(); });
+    c.beginPath(); c.ellipse(0, 10, 160, 140, 0, 0, TAU); fs(c, f);
+    c.beginPath(); c.ellipse(0, 70, 70, 50, 0, 0, TAU); fs(c, '#f6dcc4', 6);
+    c.beginPath(); c.ellipse(0, 52, 20, 13, 0, 0, TAU); c.fillStyle = INK; c.fill();
+    face(c, 0, -14, 150, { mouth: 'smile' });
+  });
+  add('lucu', 'boba', 'Boba', c => {
+    c.save(); c.translate(40, -110); c.rotate(.25); rr(c, -14, -70, 28, 120, 10); fs(c, '#ff7eb6', 6); c.restore();
+    c.beginPath(); c.ellipse(0, -96, 120, 30, 0, 0, TAU); fs(c, '#ffffff');
+    c.beginPath(); c.moveTo(-118, -90); c.lineTo(-92, 160); c.quadraticCurveTo(0, 176, 92, 160); c.lineTo(118, -90); c.closePath(); fs(c, lg(c, 0, -90, 0, 170, ['#f5d6b4', '#e0a978', '#c98a55']));
+    [[-56, 130], [-20, 140], [20, 136], [56, 128], [-40, 104], [0, 112], [40, 106]].forEach(([x, y]) => { circ(c, x, y, 15); c.fillStyle = '#3a2418'; c.fill(); });
+    face(c, 0, 10, 130); gloss(c, -78, -20, 10, 50, .05, .45);
+  });
+  add('lucu', 'es-krim', 'Es Krim', c => {
+    c.beginPath(); c.moveTo(-80, 20); c.lineTo(0, 172); c.lineTo(80, 20); c.closePath(); fs(c, lg(c, 0, 20, 0, 172, ['#f6c27a', '#d98c3a']));
+    c.save(); c.clip(); c.strokeStyle = 'rgba(140,80,30,.5)'; c.lineWidth = 5; for (let i = -6; i < 8; i++) { c.beginPath(); c.moveTo(-100 + i * 28, 0); c.lineTo(i * 28 + 60, 180); c.moveTo(100 - i * 28, 0); c.lineTo(-i * 28 - 60, 180); c.stroke(); } c.restore();
+    union(c, [k => circ(k, 0, -40, 96), k => circ(k, -76, 6, 44), k => circ(k, 76, 6, 44), k => circ(k, 0, 18, 70)], lg(c, 0, -140, 0, 60, ['#ffd1e3', '#ff8fbd']));
+    circ(c, 20, -150, 24); fs(c, '#e5383b', 7);
+    [[-50, -70, '#4cc9f0'], [40, -90, '#ffd23f'], [-10, -110, '#06d6a0'], [60, -40, '#9d6bff']].forEach(([x, y, col]) => { c.save(); c.translate(x, y); c.rotate(x * .02); rr(c, -12, -4, 24, 8, 4); c.fillStyle = col; c.fill(); c.restore(); });
+    face(c, 0, -20, 110);
+  });
+  add('lucu', 'jamur', 'Jamur Imut', c => {
+    rr(c, -64, 10, 128, 150, 50); fs(c, lg(c, 0, 10, 0, 160, ['#fff8ee', '#efdcc8']));
+    c.beginPath(); c.moveTo(-170, 40); c.quadraticCurveTo(-170, -160, 0, -164); c.quadraticCurveTo(170, -160, 170, 40); c.quadraticCurveTo(0, 0, -170, 40); c.closePath(); fs(c, lg(c, 0, -160, 0, 40, ['#ff6b6b', '#d62828']));
+    [[-90, -60, 26], [0, -110, 30], [90, -50, 22], [40, -30, 14], [-30, -40, 16]].forEach(([x, y, r]) => { circ(c, x, y, r); c.fillStyle = '#fff'; c.fill(); });
+    face(c, 0, 82, 96);
+  });
+
+  /* ===== TEKS: tambahan ===== */
+  add('teks', 'gemoy', 'Gemoy', c => {
+    union(c, [k => circ(k, -70, 0, 110), k => circ(k, 70, 0, 110), k => rr(k, -160, -70, 320, 150, 70)], lg(c, 0, -110, 0, 110, ['#ffd6e7', '#ff9ec7', '#ff6fa8']));
+    txt(c, 'Gemoy', 0, -4, { size: 112, fam: FRED, weight: 700, fill: '#fff', stroke: '#c2185b', sw: 15, maxW: 300 });
+    heart(c, 140, -100, 50, '#ff3d7f', .3, 7);
+  }, { text: true });
+  add('teks', 'santuy', 'Santuy', c => {
+    rr(c, -168, -70, 336, 140, 30); fs(c, lg(c, -160, 0, 160, 0, ['#80ed99', '#38b000']));
+    txt(c, 'SANTUY', 0, 0, { size: 116, fam: BEB, weight: 400, ls: .06, fill: '#fff', stroke: '#14532d', sw: 14, maxW: 300 });
+    c.save(); c.translate(128, -86); circ(c, 0, 0, 30); fs(c, rg(c, 0, 0, 32, ['#fff3a3', '#ffb000']), 7); c.restore();
+    txt(c, 'aja dulu', -40, 104, { size: 52, fam: CAV, weight: 700, fill: INK, rot: -.05 });
+  }, { text: true });
+  add('teks', 'aesthetic', 'Aesthetic', c => {
+    rr(c, -170, -60, 340, 120, 60); fs(c, lg(c, -160, 0, 160, 0, ['#fdf0e2', '#f6d8c6', '#e9c7d9']), 8, '#8a5a6a');
+    txt(c, 'aesthetic', 0, 0, { size: 84, fam: PLF, style: 'italic', weight: 800, fill: '#6b3a4a', maxW: 300 });
+    twinkle(c, 150, -70, 22, '#fff'); twinkle(c, -152, 64, 16, '#fff');
+  }, { text: true });
+  add('teks', 'otw', 'OTW', c => {
+    c.beginPath(); c.moveTo(-160, -80); c.lineTo(110, -80); c.lineTo(170, 0); c.lineTo(110, 80); c.lineTo(-160, 80); c.closePath(); fs(c, lg(c, -160, 0, 170, 0, ['#4cc9f0', '#4361ee']));
+    txt(c, 'OTW!', -20, 0, { size: 132, fam: BEB, weight: 400, ls: .06, skew: -.14, fill: '#fff', stroke: INK, sw: 15, maxW: 260 });
+  }, { text: true });
+  add('teks', 'ciee', 'Ciee~', c => {
+    c.beginPath(); c.moveTo(70, 60); c.lineTo(130, 140); c.lineTo(20, 70); fs(c, '#ff8fab');
+    c.beginPath(); c.ellipse(0, -10, 170, 104, 0, 0, TAU); fs(c, lg(c, 0, -110, 0, 100, ['#fff0f6', '#ffc2dd']));
+    txt(c, 'Ciee~', 0, -12, { size: 116, fam: PAC, weight: 400, fill: '#ff3d7f', maxW: 290 });
+    heart(c, -138, -90, 40, '#ff3d7f', -.3, 6);
+  }, { text: true });
+  add('teks', 'sayang', 'Sayang', c => {
+    heart(c, 0, 10, 320, lg(c, -150, -140, 150, 160, ['#ff9cc2', '#ff3d7f', '#d1145a']));
+    txt(c, 'Sayang', 0, 4, { size: 82, fam: PAC, weight: 400, fill: '#fff', stroke: '#9d0b45', sw: 10, maxW: 220 });
+  }, { text: true });
+
+  /* ===== GAYA: tambahan ===== */
+  add('gaya', 'mahkota-bunga', 'Mahkota Bunga', c => {
+    c.strokeStyle = '#4f9d4a'; c.lineWidth = 16; c.beginPath(); c.ellipse(0, 70, 168, 70, 0, Math.PI * 1.05, Math.PI * 1.95); c.stroke();
+    [[-150, 40, '#ffb3c8'], [-100, -4, '#fff'], [-50, -22, '#ffd23f'], [0, -28, '#ff7eb6'], [50, -22, '#fff'], [100, -4, '#c3a6ff'], [150, 40, '#ffb3c8']].forEach(([x, y, col], i) => {
+      for (let p = 0; p < 5; p++) { const a = p / 5 * TAU + i; circ(c, x + Math.cos(a) * 24, y + Math.sin(a) * 24, 20); fs(c, col, 5); }
+      circ(c, x, y, 13); fs(c, '#ffb000', 5);
+    });
+  });
+  add('gaya', 'beanie', 'Kupluk', c => {
+    circ(c, 0, -134, 34); fs(c, '#fff', 8);
+    c.beginPath(); c.moveTo(-150, 70); c.quadraticCurveTo(-160, -120, 0, -118); c.quadraticCurveTo(160, -120, 150, 70); c.closePath(); fs(c, lg(c, 0, -120, 0, 70, ['#ff8a5b', '#e5383b']));
+    c.save(); c.clip(); c.strokeStyle = 'rgba(0,0,0,.12)'; c.lineWidth = 6; for (let x = -150; x <= 150; x += 22) { c.beginPath(); c.moveTo(x, -120); c.lineTo(x, 70); c.stroke(); } c.restore();
+    rr(c, -166, 40, 332, 76, 30); fs(c, lg(c, 0, 40, 0, 116, ['#ffd23f', '#f5a300']));
+  });
+  add('gaya', 'kacamata-bintang', 'Kacamata Bintang', c => {
+    c.strokeStyle = INK; c.lineWidth = 12; c.beginPath(); c.moveTo(-40, -10); c.quadraticCurveTo(0, -36, 40, -10); c.stroke();
+    [-1, 1].forEach(d => { starP(c, d * 96, 0, 92, 46); fs(c, lg(c, d * 96, -92, d * 96, 92, ['#fff36b', '#ffb000', '#ff7a00'])); c.save(); starP(c, d * 96, 0, 60, 30); c.fillStyle = 'rgba(255,90,140,.55)'; c.fill(); c.restore(); gloss(c, d * 96 - 22, -26, 14, 6, -.5, .7); });
+  });
+  add('gaya', 'tanduk', 'Tanduk Iblis', c => {
+    c.strokeStyle = INK; c.lineWidth = 16; c.beginPath(); c.ellipse(0, 230, 170, 120, 0, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+    [-1, 1].forEach(d => { c.beginPath(); c.moveTo(d * 40, 110); c.quadraticCurveTo(d * 46, -20, d * 150, -150); c.quadraticCurveTo(d * 112, 20, d * 124, 104); c.closePath(); fs(c, lg(c, 0, -150, 0, 120, ['#ff6b6b', '#c1121f', '#7a0010'])); gloss(c, d * 92, -40, 8, 40, d * .5, .45); });
+  });
+
+  /* ===== GADGET: tambahan ===== */
+  add('tech', 'hp', 'Smartphone', c => {
+    rr(c, -92, -168, 184, 336, 34); fs(c, lg(c, 0, -168, 0, 168, ['#3d4060', '#1f2133']));
+    rr(c, -76, -146, 152, 276, 20); c.fillStyle = lg(c, -76, -146, 76, 130, ['#ffb057', '#ff3d77', '#7b61ff']); c.fill();
+    heart(c, 0, -30, 90, '#fff', 0, 6);
+    txt(c, '999+', 0, 60, { size: 40, fam: SPG, weight: 700, fill: '#fff' });
+    rr(c, -24, -160, 48, 8, 4); c.fillStyle = '#111'; c.fill();
+  }, { text: true });
+  add('tech', 'kamera', 'Kamera', c => {
+    rr(c, -60, -126, 120, 50, 16); fs(c, '#3d4060');
+    rr(c, -168, -96, 336, 230, 40); fs(c, lg(c, 0, -96, 0, 134, ['#ffb057', '#ff6a1f', '#e5383b']));
+    circ(c, 0, 20, 92); fs(c, lg(c, 0, -70, 0, 110, ['#eef1f8', '#9aa3b8']));
+    circ(c, 0, 20, 64); fs(c, rg(c, 0, 20, 66, ['#5a6fd6', '#1f2133'], -20, 0)); gloss(c, -22, -4, 18, 10, -.6, .7);
+    circ(c, 126, -60, 14); fs(c, '#fff3a3', 5);
+  });
+  add('tech', 'keyboard', 'Keyboard RGB', c => {
+    rr(c, -170, -84, 340, 168, 24); fs(c, lg(c, 0, -84, 0, 84, ['#3d4060', '#1f2133']));
+    const cols = ['#ff4d6d', '#ff9f1c', '#ffd23f', '#06d6a0', '#4cc9f0', '#9d6bff'];
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 8; k++) { rr(c, -150 + k * 38, -64 + r * 40, 30, 30, 7); c.fillStyle = cols[(k + r) % 6]; c.fill(); }
+    rr(c, -90, 58, 180, 20, 7); c.fillStyle = '#eef1f8'; c.fill();
+  });
+  add('tech', 'chip', 'Prosesor', c => {
+    c.strokeStyle = '#b8c0cc'; c.lineWidth = 12; for (let i = -3; i <= 3; i++) { const p = i * 34; c.beginPath(); c.moveTo(p, -170); c.lineTo(p, 170); c.moveTo(-170, p); c.lineTo(170, p); c.stroke(); }
+    rr(c, -126, -126, 252, 252, 26); fs(c, lg(c, -126, -126, 126, 126, ['#4a4f6a', '#1f2133']));
+    rr(c, -80, -80, 160, 160, 16); fs(c, lg(c, -80, -80, 80, 80, ['#ffb057', '#ff6a1f']), 7);
+    txt(c, 'ELS', 0, -4, { size: 54, fam: POP, weight: 800, fill: '#fff' });
+  }, { text: true });
+
+  /* ===== SPESIAL: tambahan ===== */
+  add('spesial', 'kue-ultah', 'Kue Ultah', c => {
+    [-50, 0, 50].forEach((x, i) => { rr(c, x - 9, -150, 18, 70, 6); fs(c, ['#4cc9f0', '#ff7eb6', '#ffd23f'][i], 5); c.beginPath(); c.ellipse(x, -164, 10, 18, 0, 0, TAU); fs(c, lg(c, 0, -182, 0, -146, ['#fff3a3', '#ff9f1c']), 4); });
+    rr(c, -130, -84, 260, 90, 24); fs(c, lg(c, 0, -84, 0, 6, ['#ffd1e3', '#ff8fbd']));
+    c.fillStyle = '#fff'; for (let x = -120; x <= 120; x += 40) { c.beginPath(); c.ellipse(x, -82, 20, 24, 0, 0, Math.PI); c.fill(); }
+    rr(c, -164, 0, 328, 120, 28); fs(c, lg(c, 0, 0, 0, 120, ['#c3a6ff', '#8b5cf6']));
+    txt(c, 'HBD!', 0, 60, { size: 68, fam: FRED, weight: 700, fill: '#fff', stroke: '#4c1d95', sw: 10 });
+  }, { text: true });
+  add('spesial', 'toga', 'Wisuda', c => {
+    c.beginPath(); c.moveTo(-96, -40); c.lineTo(-96, 70); c.quadraticCurveTo(0, 120, 96, 70); c.lineTo(96, -40); c.lineTo(0, -4); c.closePath(); fs(c, lg(c, 0, -40, 0, 110, ['#2b2e45', '#15172a']));
+    c.beginPath(); c.moveTo(0, -150); c.lineTo(172, -76); c.lineTo(0, -4); c.lineTo(-172, -76); c.closePath(); fs(c, lg(c, 0, -150, 0, 0, ['#4a4f6a', '#1f2133']));
+    c.strokeStyle = '#ffd23f'; c.lineWidth = 9; c.beginPath(); c.moveTo(0, -76); c.lineTo(130, -40); c.lineTo(130, 70); c.stroke();
+    c.beginPath(); c.moveTo(118, 64); c.lineTo(142, 64); c.lineTo(150, 130); c.lineTo(110, 130); c.closePath(); fs(c, '#ffd23f', 6);
+    circ(c, 0, -76, 12); fs(c, '#ffd23f', 5);
+    twinkle(c, -140, 100, 24, '#fff6b0');
+  });
+  add('spesial', 'lampion', 'Lampion', c => {
+    c.strokeStyle = INK; c.lineWidth = 8; c.beginPath(); c.moveTo(0, -170); c.lineTo(0, -130); c.stroke();
+    rr(c, -60, -140, 120, 26, 8); fs(c, '#ffc300');
+    c.beginPath(); c.ellipse(0, 0, 140, 120, 0, 0, TAU); fs(c, rg(c, 0, 0, 150, ['#ff8a6b', '#e5383b', '#a4161a'], -30, -30));
+    c.save(); c.beginPath(); c.ellipse(0, 0, 140, 120, 0, 0, TAU); c.clip(); c.strokeStyle = 'rgba(120,10,20,.45)'; c.lineWidth = 6; [45, 90].forEach(x => { c.beginPath(); c.ellipse(0, 0, x, 120, 0, 0, TAU); c.stroke(); }); c.restore();
+    rr(c, -60, 112, 120, 26, 8); fs(c, '#ffc300');
+    [-30, 0, 30].forEach(x => { c.strokeStyle = '#ffc300'; c.lineWidth = 8; c.beginPath(); c.moveTo(x, 138); c.lineTo(x, 172); c.stroke(); });
+    gloss(c, -60, -50, 22, 40, .4, .35);
+  });
+  add('spesial', 'surat-cinta', 'Surat Cinta', c => {
+    rr(c, -168, -110, 336, 220, 20); fs(c, lg(c, 0, -110, 0, 110, ['#fff7f0', '#ffe3d4']));
+    c.beginPath(); c.moveTo(-160, -100); c.lineTo(0, 20); c.lineTo(160, -100); fs(c, null, 8);
+    c.beginPath(); c.moveTo(-160, 100); c.lineTo(-40, 0); c.moveTo(160, 100); c.lineTo(40, 0); fs(c, null, 6);
+    heart(c, 0, 24, 96, lg(c, -40, -20, 40, 60, ['#ff7aa8', '#e5383b']), 0, 7);
+    heart(c, 140, -130, 46, '#ff3d7f', .3, 6);
+  });
+
   /* ---------------- RENDER DIE-CUT + CACHE ---------------- */
   const FONT_SPECS = ['800 40px Poppins', '700 40px Fredoka', '400 40px Pacifico', '400 40px "Bebas Neue"', '700 40px Caveat',
     '700 40px "Space Grotesk"', 'italic 800 40px "Playfair Display"'];
@@ -672,7 +982,9 @@
 
   Object.assign(PB, {
     STICKERS: S,
-    STICKER_CATS: [['lucu', 'Lucu'], ['teks', 'Teks'], ['gaya', 'Gaya'], ['tech', 'Gadget'], ['spesial', 'Spesial']],
+    STICKER_CATS: [['lucu', '💖 Lucu'], ['anime', '🍥 Anime'], ['teks', '💬 Teks'], ['gaya', '🕶️ Gaya'], ['tech', '🎮 Gadget'], ['spesial', '🎉 Spesial']],
+    /* gambar stiker/karakter (dengan tepi die-cut) ke kanvas lain, mis. frame anime */
+    stickerChar(ctx, id, x, y, size) { const cv = stickerCanvas(id, Math.min(1024, Math.max(32, Math.round(size)))); if (cv) ctx.drawImage(cv, x - size / 2, y - size / 2, size, size); },
     stickerCanvas,
     stickersReady: fontsReady,
     clearStickerCache() { cache.clear(); }

@@ -584,8 +584,59 @@
       footer(ctx, r, T) { const k = ks(r), cx = r.x + r.w / 2;
         text(ctx, ff(T, 'Harta paling berharga: kru yang setia'), cx, hx(r, .3), { size: 32 * k, fam: CAV, weight: 700, color: '#4a2e14', maxW: r.w * .74 });
         text(ctx, T.hashtag, cx, hx(r, .52), { size: 17 * k, fam: GROT, weight: 700, color: '#6b4a2a', ls: .12, maxW: r.w * .74 });
-        brand(ctx, T, cx, hx(r, .76), r.w * .22, r.h * .13, { color: '#4a2e14', weight: 800 }); } }
+        brand(ctx, T, cx, hx(r, .76), r.w * .22, r.h * .13, { color: '#4a2e14', weight: 800 }); } },
+
+    { id: 'anime-kru', name: 'Kru Bajak Laut', cat: 'anime', radius: 0,
+      bg(ctx) { vgrad(ctx, '#ff9a5a', '#ffcf8a', '#5fb8d8'); const r = rng(81);
+        ctx.fillStyle = 'rgba(255,240,200,.85)'; ctx.beginPath(); ctx.arc(W() * .5, H() * .62, W() * .16, 0, TAU); ctx.fill();
+        for (let j = 0; j < 4; j++) { const y = H() * (.66 + j * .09); ctx.fillStyle = ['#3f9cc4', '#2d7fb0', '#1f6596', '#164e7a'][j]; ctx.beginPath(); ctx.moveTo(0, H());
+          for (let x = 0; x <= W() + 40; x += 40) ctx.lineTo(x, y + Math.sin(x / 60 + j * 2) * 10); ctx.lineTo(W(), H()); ctx.fill(); }
+        ctx.fillStyle = 'rgba(255,255,255,.7)'; for (let i = 0; i < 6; i++) cloud(ctx, r() * W(), H() * (.05 + r() * .3), 40 + r() * 40, 'rgba(255,255,255,.7)');
+        ctx.strokeStyle = 'rgba(60,40,30,.5)'; ctx.lineWidth = 3; for (let i = 0; i < 5; i++) { const x = r() * W(), y = H() * (.1 + r() * .3); ctx.beginPath(); ctx.moveTo(x - 12, y); ctx.quadraticCurveTo(x, y - 8, x + 12, y); ctx.moveTo(x + 12, y); ctx.quadraticCurveTo(x + 24, y - 8, x + 36, y); ctx.stroke(); } },
+      under(ctx, s) { const k = sk(s); ctx.fillStyle = '#6b3a17'; ctx.fillRect(s.x - 18 * k, s.y - 18 * k, s.w + 36 * k, s.h + 36 * k);
+        ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 2 * k; for (let y = s.y - 12 * k; y < s.y + s.h + 18 * k; y += 14 * k) { ctx.beginPath(); ctx.moveTo(s.x - 18 * k, y); ctx.lineTo(s.x + s.w + 18 * k, y); ctx.stroke(); }
+        ctx.fillStyle = '#f2e4c4'; ctx.fillRect(s.x - 6 * k, s.y - 6 * k, s.w + 12 * k, s.h + 12 * k);
+        ctx.fillStyle = '#ffd23f'; [[s.x - 9 * k, s.y - 9 * k], [s.x + s.w + 9 * k, s.y - 9 * k], [s.x - 9 * k, s.y + s.h + 9 * k], [s.x + s.w + 9 * k, s.y + s.h + 9 * k]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 7 * k, 0, TAU); ctx.fill(); }); },
+      over(ctx, s, i) { const k = sk(s); if (i % 2) return; text(ctx, ['AHOY!', 'LAYAR TERKEMBANG!', 'KRU TERKUAT!'][i % 3], s.x + s.w - 14 * k, s.y + 36 * k, { size: 32 * k, fam: BEBAS, weight: 400, color: '#fff', align: 'right', stroke: '#6b3a17', strokeW: 6 * k, maxW: s.w * .7 }); },
+      header(ctx, r, T) { const k = ks(r), cx = r.x + r.w / 2;
+        text(ctx, up(tt(T, 'Kru Bajak Laut ELS')), cx, hx(r, .46), { size: r.h * .46, fam: BEBAS, weight: 400, color: '#fff', maxW: r.w * .9, stroke: '#6b3a17', strokeW: 9 * k, ls: .05 });
+        text(ctx, '⚓  ' + up(brandTxt(T)) + '  ·  ' + T.date + '  ⚓', cx, hx(r, .86), { size: 14 * k, fam: GROT, weight: 700, color: '#6b3a17', ls: .18, maxW: r.w * .86 }); },
+      footer(ctx, r, T) { const k = ks(r), cx = r.x + r.w / 2;
+        text(ctx, ff(T, 'Berlayar bareng kru terbaik!'), cx, hx(r, .34), { size: 30 * k, fam: FRED, weight: 700, color: '#fff', maxW: r.w * .5, stroke: '#164e7a', strokeW: 6 * k });
+        text(ctx, T.hashtag, cx, hx(r, .66), { size: 18 * k, fam: POP, weight: 800, color: '#fff', maxW: r.w * .5, stroke: '#164e7a', strokeW: 4 * k }); } },
+
+    { id: 'anime-dojo', name: 'Dojo Ninja', cat: 'anime', radius: 0,
+      bg(ctx) { vgrad(ctx, '#1b1747', '#3b2a6b', '#141030'); const r = rng(23);
+        ctx.fillStyle = 'rgba(255,244,214,.95)'; ctx.beginPath(); ctx.arc(W() * .78, H() * .16, W() * .12, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(255,244,214,.12)'; ctx.beginPath(); ctx.arc(W() * .78, H() * .16, W() * .2, 0, TAU); ctx.fill();
+        for (let i = 0; i < 9; i++) { const x = r() * W(), w = 10 + r() * 10; ctx.fillStyle = 'rgba(20,40,30,.75)'; ctx.fillRect(x, 0, w, H()); for (let y = 40 + r() * 60; y < H(); y += 110 + r() * 50) ctx.fillRect(x - 3, y, w + 6, 4);
+          for (let q = 0; q < 3; q++) { const y = r() * H(); ctx.beginPath(); ctx.ellipse(x + w + 14, y, 18, 5, -.5, 0, TAU); ctx.fill(); } }
+        for (let i = 0; i < 40; i++) petal(ctx, r() * W(), r() * H(), 5 + r() * 7, r() * TAU, 'rgba(255,170,200,.8)'); },
+      under(ctx, s) { const k = sk(s); ctx.fillStyle = '#8a1c1c'; ctx.fillRect(s.x - 14 * k, s.y - 14 * k, s.w + 28 * k, s.h + 28 * k); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3 * k; ctx.strokeRect(s.x - 9 * k, s.y - 9 * k, s.w + 18 * k, s.h + 18 * k); },
+      over(ctx, s, i) { const k = sk(s); shuriken(ctx, s.x + 18 * k, s.y + 18 * k, 22 * k, i, '#c9d1de'); text(ctx, ['忍', '絆', '夢', '友'][i % 4], s.x + s.w - 30 * k, s.y + s.h - 34 * k, { size: 46 * k, fam: JP, weight: 900, color: '#fff', stroke: '#8a1c1c', strokeW: 6 * k }); },
+      header(ctx, r, T) { const k = ks(r), cx = r.x + r.w / 2;
+        text(ctx, up(tt(T, 'Tim Ninja ELS')), cx, hx(r, .44), { size: r.h * .44, fam: BEBAS, weight: 400, color: '#fff', maxW: r.w * .8, stroke: '#8a1c1c', strokeW: 8 * k, ls: .08 });
+        text(ctx, 'MISI: FOTO KECE  ·  ' + T.date, cx, hx(r, .84), { size: 14 * k, fam: GROT, weight: 700, color: '#ffd23f', ls: .2, maxW: r.w * .86 }); },
+      footer(ctx, r, T) { const k = ks(r), cx = r.x + r.w / 2;
+        text(ctx, ff(T, 'Satu tim, satu misi!'), cx, hx(r, .34), { size: 30 * k, fam: CORM, weight: '600 italic', color: '#fff', maxW: r.w * .5 });
+        text(ctx, T.hashtag, cx, hx(r, .64), { size: 17 * k, fam: POP, weight: 700, color: '#ffb3c8', maxW: r.w * .5 }); } }
   ];
+
+  /* Karakter anime orisinal ELS (lihat stickers.js) muncul di sudut bawah frame anime */
+  const CAST = {
+    'anime-kru': [['ch-kai', 0], ['ch-momo', 1]], 'anime-dojo': [['ch-rin', 0], ['ch-taro', 1]],
+    'anime-shonen': [['ch-taro', 1]], 'anime-ninja': [['ch-rin', 0]], 'anime-harta': [['ch-kai', 1]],
+    'anime-kawaii': [['ch-momo', 1]], 'anime-manga': [['ch-taro', 0]], 'anime-quest': [['ch-rin', 1]], 'anime-sakura': [['ch-momo', 0]]
+  };
+  ANIME.forEach(t => {
+    const cast = CAST[t.id], foot = t.footer; if (!cast || !foot) return;
+    t.footer = function (ctx, r, T) {
+      foot.call(this, ctx, r, T);
+      if (!PB.stickerChar) return;
+      const sz = Math.min(r.h * 1.45, r.w * .3, H() * .2);
+      cast.forEach(([id, side]) => { const x = side ? r.x + r.w - sz * .46 : r.x + sz * .46, y = r.y + r.h - sz * .5 + sz * .04; PB.stickerChar(ctx, id, x, y, sz); });
+    };
+  });
 
   function safe(t) {
     ['bg', 'panel', 'under', 'over', 'stickers', 'header', 'footer'].forEach(k => {

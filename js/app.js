@@ -122,7 +122,7 @@
     // gandakan isi tiap kolom agar putarannya mulus tanpa sambungan
     cols.forEach(tr => [...tr.children].forEach(c => { const d = c.cloneNode(true); tr.appendChild(d); const j = jobs.find(x => x.imgs[0] === c.firstChild); if (j) j.imgs.push(d.firstChild); }));
     const colW = Math.max(90, (box.clientWidth || innerWidth / 2) / ncol), dpr = Math.min(2, devicePixelRatio || 1);
-    const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 700 }) : f => setTimeout(f, 60);
+    const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 220 }) : f => setTimeout(f, 40);
     const next = () => {
       if (job !== wallJob || !jobs.length) return;
       if (state.screen !== 'home' && state.screen !== 'login') return setTimeout(next, 1500); // jangan bebani kamera/hasil
