@@ -1314,5 +1314,5 @@
   window.PB = window.PB || {};
   PB.FACE_ITEMS = ITEMS;
   PB.FACE_CATS = CATS;
-  PB.faceArt = { thumb, demoFace, drawDemoHead, heart, sparkle };
+  PB.faceArt = { thumb, demoFace, drawDemoHead, heart, sparkle, star, starPath, heartPath, roundRectPath, skull, onHead, headbandArc, temples, bow, leaf, flower, drawSprite, headEllipse, lerp };
 })();

@@ -90,25 +90,36 @@
   document.addEventListener('pointerdown', resetIdle, true);
 
   /* ---------- HOME: pita frame berjalan ---------- */
+  /* Layar awal: tumpukan cetakan foto di bawah sorot lampu, berganti tiap ±3,6 dtk (desain khas ELS) */
+  let showTimer = null;
   function buildMarquee() {
-    const sp = seasonal();
-    const pick = [];
-    const add = (l, t) => { if (PB.THEMES.find(x => x.id === t) && !pick.find(p => p[1] === t)) pick.push([l, t]); };
-    if (sp) add('strip4', sp.id);
-    ['els-post', 'els-promo'].forEach((t, i) => add(i ? 'single' : 'story', t));
-    PB.THEMES.filter(t => /^t-/.test(t.id)).slice(0, MOBILE ? 3 : 5).forEach((t, i) => add(['story', 'strip4', 'single', 'grid', 'story4', 'polaroid'][i % 6], t.id));
-    [['strip4', 'korea'], ['story4', 'doodle'], ['heart', 'coquette'], ['strip4', 'y2k'], ['grid', 'scrapbook'], ['story', 'noir'], ['single', 'els-orange'],
-      ['strip', 'neon'], ['polaroid', 'film'], ['strip4', 'party'], ['story', 'tech'], ['heart', 'love']].slice(0, MOBILE ? 5 : 12).forEach(([l, t]) => add(l, t));
-    const half = Math.ceil(pick.length / 2);
-    [[$('mqRow1'), pick.slice(0, half)], [$('mqRow2'), pick.slice(half)]].forEach(([row, items]) => {
-      row.innerHTML = '';
-      const a = items.map(() => document.createElement('canvas')), b = items.map(() => document.createElement('canvas'));
-      a.concat(b).forEach(c => row.appendChild(c));
-      renderLazy('mq' + row.id, items.map(([l, t], i) => () => {
-        PB.compose(a[i], { layout: l, theme: t, texts: texts(), scale: MOBILE ? .12 : .15 });
-        b[i].width = a[i].width; b[i].height = a[i].height; b[i].getContext('2d').drawImage(a[i], 0, 0);
-      }));
+    const sp = seasonal(), pick = [];
+    const add = (l, t) => { if (PB.THEMES.find(x => x.id === t) && !pick.some(p => p[1] === t)) pick.push([l, t]); };
+    if (sp) add('single', sp.id);
+    [['single', 'els-orange'], ['strip4', 'koran-klasik'], ['story', 'est-film'], ['grid', 'anime-manga'], ['single', 'lucu-dicari'],
+      ['strip4', 'korea'], ['story4', 'est-pita'], ['single', 'koran-majalah'], ['strip4', 'anime-ninja'], ['polaroid', 'est-polaroid'],
+      ['story', 'lucu-tiket'], ['grid', 'est-gingham']].forEach(([l, t]) => add(l, t));
+    const list = pick.slice(0, MOBILE ? 6 : 10), box = $('hsCards'); box.innerHTML = '';
+    const cards = list.map((p, i) => {
+      const d = document.createElement('div'); d.className = 'hs-card'; d.dataset.pos = Math.min(3, i); box.appendChild(d); return d;
     });
+    const draw = i => { const [l, t] = list[i]; if (cards[i].firstChild) return; cards[i].appendChild(PB.compose(document.createElement('canvas'), { layout: l, theme: t, texts: texts(), scale: MOBILE ? .3 : .42 })); };
+    [0, 1, 2].forEach(i => list[i] && draw(i));
+    list.forEach((_, i) => { if (i > 2) setTimeout(() => (window.requestIdleCallback || (f => f()))(() => draw(i)), 600 + i * 250); });
+    let order = cards.slice();
+    clearInterval(showTimer);
+    showTimer = setInterval(() => {
+      if (state.screen !== 'home' || document.hidden || order.length < 2) return;
+      const front = order.shift(); order.push(front);
+      if (!front.firstChild) return;
+      front.classList.add('out');
+      order.forEach((c, i) => { if (c !== front) c.dataset.pos = Math.min(3, i); });
+      const nx = order[2]; if (nx) draw(cards.indexOf(nx));
+      setTimeout(() => { front.classList.remove('out'); front.dataset.pos = 3; }, 950);
+    }, 3600);
+    const words = ['FOTO', 'BOOMERANG', 'LIVE FOTO', 'GIF', 'STIKER', 'FILTER WAJAH', 'LATAR AI', 'FRAME KORAN', 'FRAME ANIME', 'SCAN QR', (S.brand || 'ELS.ID').toUpperCase()];
+    const row = words.map(w => `<span>${escapeHtml(w)}<i>✦</i></span>`).join('');
+    $('hsTicker').innerHTML = row + row;
   }
   function refreshHomeBrand() {
     const src = S.logo || PB.DEFAULT_LOGO;
@@ -179,7 +190,7 @@
       $('layoutTabs').appendChild(b);
     });
   }
-  const TPL_CATS = [['all', 'Semua'], ['els', '🧡 ELS.ID'], ['spesial', '🎉 Hari Spesial'], ['koran', '📰 Koran & Majalah'], ['estetik', '🤍 Estetik'], ['judul', '✍️ Judul Kekinian'], ['tren', 'Tren & Lucu'], ['tech', 'Teknologi / IT'], ['elegan', 'Elegan & Minimal'], ['seru', 'Seru & Warna']];
+  const TPL_CATS = [['all', 'Semua'], ['els', '🧡 ELS.ID'], ['spesial', '🎉 Hari Spesial'], ['koran', '📰 Koran & Majalah'], ['estetik', '🤍 Estetik'], ['lucu', '😂 Lucu'], ['anime', '🍥 Anime'], ['judul', '✍️ Judul Kekinian'], ['tren', 'Tren & Lucu'], ['tech', 'Teknologi / IT'], ['elegan', 'Elegan & Minimal'], ['seru', 'Seru & Warna']];
   const BG_CATS = [['all', 'Semua'], ['studio', 'Studio'], ['estetik', 'Estetik'], ['tech', 'Teknologi'], ['spesial', 'Hari Spesial'], ['kota', 'Kota & Alam'], ['custom', 'Kustom']];
   const catOf = c => (c === 'tahunbaru' ? 'spesial' : c);
   /* Template musiman (mis. Hari Ibu 10–24 Des) tampil paling depan & bertanda */
@@ -1360,8 +1371,8 @@
 
   async function init() {
     if (PB.cam.isMobile) { // dibuka di HP pelanggan sendiri
-      $('homeSub').innerHTML = 'Pilih frame, foto atau boomerang, tambah stiker, lalu <b>simpan ke HP</b> — gratis!';
-      $('homeStep3').textContent = '📲 Simpan ke HP';
+      $('homeSub').innerHTML = 'Pilih frame favorit, bergaya di depan kamera, lalu <b>simpan ke HP</b> — foto, Live, GIF &amp; Boomerang, gratis.';
+      $('homeStep3').innerHTML = '<b>03</b>Simpan ke HP';
     }
     const eo = PB.THEMES.find(t => t.id === 'els-orange'); if (eo) eo.cat = 'els';
     await loadLogo();
