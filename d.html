@@ -63,10 +63,11 @@
     <div id="actions" hidden>
       <button class="btn primary" id="btnSave">⬇ Simpan ke Galeri</button>
       <button class="btn all" id="btnAll" hidden>📦 Download Semua</button>
-      <button class="btn story" id="btnShare" hidden>📸 Bagikan ke Story / WhatsApp</button>
+      <button class="btn story" id="btnShare" hidden>📸 Versi Story WA / IG (9:16, tajam)</button>
       <div class="tip">
         <b>Tips:</b><br>
         ✨ <b>Live Foto</b> = gerakanmu sebelum jepret · 🎞️ <b>GIF</b> = gabungan semua fotomu · 📷 <b>Satuan</b> = tiap foto terpisah.<br>
+        📸 <b>Story WA:</b> pakai tombol <i>Versi Story</i>, lalu di WhatsApp ketuk ikon <b>HD</b> sebelum kirim agar tidak buram.<br>
         📱 <b>iPhone:</b> tekan <i>Simpan ke Galeri</i> → pilih <i>Simpan Gambar/Video</i>.<br>
         🤖 <b>Android:</b> file masuk ke folder Download / Galeri.<br>
         ✨ Upload ke Story lalu tag <b>@els.id</b> ya!
@@ -76,6 +77,7 @@
   </div>
   <div class="toast" id="toast"></div>
 
+<script src="js/enhance.js?v=20261229a"></script>
 <script>
 (function () {
   var SERVER = 'https://script.google.com/macros/s/AKfycbwbgbBFwdQ31LdVahkoiEusdzzKhQQTJVc5Rtv03khJabP7EbyemoeYBSK5sGAEQO5yIg/exec';
@@ -130,7 +132,8 @@
     var v = $('view'); v.hidden = false; v.innerHTML = ''; $('loading').hidden = true;
     var t = TABS.filter(function (x) { return x.k === cur; })[0];
     $('btnSave').textContent = t.save;
-    $('btnShare').hidden = !(cur === 'photo' && items.photo && items.photo.file && navigator.canShare && navigator.canShare({ files: [items.photo.file] }));
+    if (items.photo) prepStory();
+    $('btnShare').hidden = !(cur === 'photo' && story);
     if (cur === 'shots' && !shots.length) { v.innerHTML = '<div class="wait"><div class="spinner"></div><div class="muted">Foto satuan sedang disiapkan…</div></div>'; $('btnSave').hidden = true; return; }
     if (cur === 'shots') {
       var g = document.createElement('div'); g.className = 'grid';
@@ -165,7 +168,32 @@
   }
   $('btnSave').onclick = function () { if (cur === 'shots') save(shots); else if (items[cur]) save([items[cur]]); };
   $('btnAll').onclick = function () { save(allFiles()); };
-  $('btnShare').onclick = function () { navigator.share({ files: [items.photo.file], title: 'Foto Photobooth ELS.ID' }).catch(function () {}); };
+  /* Versi Story 9:16 (1080×1920) dibuat di HP ini dari foto asli — ukuran pas Story, jadi WA/IG tidak mengecilkan & memotongnya lagi */
+  var story = null, storyBusy = false;
+  function prepStory() {
+    if (story || storyBusy || !window.PB || !PB.enhance) return;
+    storyBusy = true;
+    var img = new Image();
+    img.onload = function () {
+      setTimeout(function () {
+        try {
+          PB.enhance.story(img).toBlob(function (b) {
+            if (!b) return;
+            var name = String(items.photo.name || 'ELS-Photobooth.jpg').replace(/\.(jpe?g|png)$/i, '') + '-story.jpg', f = null;
+            try { f = new File([b], name, { type: 'image/jpeg' }); } catch (e) { f = null; }
+            story = { blob: b, file: f, name: name, url: URL.createObjectURL(b) };
+            if (cur === 'photo') $('btnShare').hidden = false;
+          }, 'image/jpeg', .93);
+        } catch (e) { /* perangkat lama: tombol tidak tampil */ }
+      }, 60);
+    };
+    img.src = items.photo.url;
+  }
+  $('btnShare').onclick = function () {
+    if (!story) return;
+    if (story.file && navigator.canShare && navigator.canShare({ files: [story.file] })) { navigator.share({ files: [story.file], title: 'Story Photobooth ELS.ID' }).catch(function () {}); return; }
+    save([story]);
+  };
 
   function loadMedia(list) {
     (list || []).forEach(function (m) {

@@ -68,6 +68,7 @@
       setTimeout(() => { if (state.screen !== 'template') return; const go = () => PB.faceFx.load(); window.requestIdleCallback ? requestIdleCallback(go, { timeout: 2000 }) : go(); }, 1200);
     }
     if (name === 'review') startBoomMini(); else stopBoomMini();
+    if (name === 'home') setTimeout(() => { if (state.screen !== 'home') return; applyUpdate(); checkUpdate(); }, 500);
     if (name === 'home') {
       clearResultTimer(); state.shots = []; state.clips = []; state.lives = []; state.media = {}; state.stickers = [];
       if (PB.faceFx) { PB.faceFx.clearItems(); PB.faceFx.clearMakeup(); $('facePanel').hidden = true; } // pelanggan berikutnya mulai tanpa aksesori (kecantikan tetap)
@@ -132,7 +133,29 @@
   const standalone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
   const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   let installEvt = null;
-  if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+  /* Update otomatis (aplikasi terpasang sering tidak pernah benar-benar ditutup): cek versi baru berkala & saat
+     aplikasi dibuka lagi; begitu versi baru aktif, muat ulang otomatis saat layar awal (tidak di tengah sesi foto). */
+  let swReg = null, lastCheck = 0;
+  if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
+    const hadCtrl = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { swReg = r; }).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtrl) return; state.updReady = true; applyUpdate(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(true); });
+    window.addEventListener('online', () => checkUpdate(true));
+    setInterval(() => checkUpdate(), 15 * 60 * 1000);
+  }
+  function checkUpdate(force) {
+    if (!swReg || (!force && Date.now() - lastCheck < 10 * 60 * 1000) || Date.now() - lastCheck < 20000) return;
+    lastCheck = Date.now(); swReg.update().catch(() => {});
+  }
+  function applyUpdate() {
+    if (!state.updReady) return;
+    const idle = (state.screen === 'home' || state.screen === 'login') && !state.exporting && $('adminModal').hidden;
+    if (!idle) return; // dicoba lagi saat kembali ke layar awal
+    try { sessionStorage.setItem('pb-updated', '1'); } catch (e) { /* abaikan */ }
+    location.reload();
+  }
+  try { if (sessionStorage.getItem('pb-updated')) { sessionStorage.removeItem('pb-updated'); setTimeout(() => toast('Aplikasi sudah diperbarui ke versi terbaru ✓', 4000), 1200); } } catch (e) { /* abaikan */ }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (!standalone()) $('btnInstall').hidden = false; });
   window.addEventListener('appinstalled', () => { $('btnInstall').hidden = true; toast('Aplikasi terpasang ✓ Buka dari layar utama / desktop', 5000); });
   if (isIOS && !standalone()) $('btnInstall').hidden = false;
@@ -147,7 +170,7 @@
   /* ---------- PILIH FRAME ---------- */
   function buildLayoutTabs() {
     $('layoutTabs').innerHTML = '';
-    PB.LAYOUTS.forEach(l => {
+    PB.LAYOUTS.filter(l => !l.hidden).forEach(l => {
       const b = document.createElement('button');
       b.className = 'layout-tab' + (l.id === state.layout ? ' active' : '');
       const [cols, rows] = l.icon;
@@ -800,10 +823,24 @@
     const L = layout(); const base = L.cw || 1200;
     return qualityObj(q || exportQ).w / base;
   }
-  function exportCanvas(scale, photos) {
-    const c = PB.compose(document.createElement('canvas'), { layout: state.layout, theme: state.theme, photos: photos || state.shots, filter: filterSpec(), texts: texts(), scale });
+  function exportCanvas(scale, photos, hq) {
+    const ph = hq ? hqPhotos(scale, photos || state.shots) : photos || state.shots;
+    const c = PB.compose(document.createElement('canvas'), { layout: state.layout, theme: state.theme, photos: ph, filter: filterSpec(), texts: texts(), scale });
     drawStickers(c.getContext('2d'), c.width, c.height);
     return c;
+  }
+  /* Foto disiapkan tepat seukuran slot di resolusi ekspor: diperbesar/diperkecil bertahap + dipertajam
+     → hasil 2K/4K & Story tidak "pecah" walau kamera (webcam 1080p) lebih kecil dari slot */
+  function hqPhotos(scale, photos, layoutId) {
+    const L = PB.LAYOUTS.find(l => l.id === (layoutId || state.layout));
+    if (!PB.enhance || !L) return photos;
+    return photos.map((p, i) => {
+      if (!p || !p.width) return p;
+      let need = 0;
+      L.panels.forEach(pn => pn.slots.forEach(s => { if (s.shot === i) need = Math.max(need, Math.max(s.w / p.width, s.h / p.height) * scale); }));
+      if (!need) return p;
+      try { return PB.enhance.fit(p, p.width * need, p.height * need); } catch (e) { return p; }
+    });
   }
   const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type || 'image/jpeg', q || .92));
 
@@ -830,7 +867,7 @@
       setQrState('loading', 'Menyiapkan QR…');
       await frame(); await frame();
       const Q = qualityObj(exportQ);
-      state.finalCanvas = exportCanvas(outScale());
+      state.finalCanvas = exportCanvas(outScale(), null, true);
       state.finalBlob = await toBlob(state.finalCanvas, 'image/jpeg', Q.jpg);
       $('resultTitle').innerHTML = escapeHtml($('resultTitle').textContent) + `<span class="q-badge">${Q.name}</span>`;
       const imgUrl = URL.createObjectURL(state.finalBlob);
@@ -857,13 +894,6 @@
       return c;
     });
   }
-  function watermark(c) {
-    const x = c.getContext('2d'), t = (S.hashtag || S.brand || 'ELS.ID').trim(), fz = Math.round(c.width * .045);
-    x.save(); x.font = `800 ${fz}px Poppins, sans-serif`; x.textAlign = 'right'; x.textBaseline = 'bottom';
-    x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = fz * .4; x.fillStyle = '#fff';
-    x.fillText(t, c.width - fz * .6, c.height - fz * .5); x.restore();
-    return c;
-  }
 
   /* Setelah QR tampil: buat Live Foto, GIF & Boomerang satu per satu lalu kirim ke server */
   async function makeExtras(myId, singles) {
@@ -878,7 +908,7 @@
       if (myId !== state.uploadId) return;
       extrasNote(`⏳ Menyiapkan ${names[kind]}…`);
       try {
-        const blob = kind === 'gif' ? await makeGif(singles) : kind === 'live' ? await makeLive() : await makeBoomerang();
+        const blob = kind === 'gif' ? await makeGif() : kind === 'live' ? await makeLive() : await makeBoomerang();
         if (myId !== state.uploadId) return;
         state.media[kind] = blob;
         if (kind === 'boomerang') state.videoBlob = blob;
@@ -917,11 +947,20 @@
     } catch (e) { console.warn('attach', kind, e); }
   }
 
-  async function makeGif(singles) {
-    const big = Math.max(...singles.map(c => Math.max(c.width, c.height))), k = Math.min(1, 640 / big);
-    const w = Math.round(singles[0].width * k), h = Math.round(singles[0].height * k);
-    const frames = singles.map(c => { const o = document.createElement('canvas'); o.width = w; o.height = h; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, w, h); return watermark(o); });
-    return PB.encodeGif(frames, { delay: 700, tolerance: 0 });
+  /* GIF berbingkai: tiap pose tampil satu per satu di dalam frame (template) yang dipilih.
+     Tata letak 1 foto yang rasionya sama dengan slot tata letak aslinya → foto tidak terpotong. */
+  const GIF_LAYOUT = { strip4: 'gif-l4', strip: 'gif-l3', grid: 'single', story4: 'story' };
+  async function makeGif() {
+    const L = layout(), lid = L.shots === 1 ? L.id : GIF_LAYOUT[L.id] || 'single';
+    const GL = PB.LAYOUTS.find(l => l.id === lid) || PB.LAYOUTS[0], k = 600 / (GL.cw || 1200);
+    await PB.fontsReady();
+    const frames = [];
+    for (const p of state.shots) {
+      const c = PB.compose(document.createElement('canvas'), { layout: GL.id, theme: state.theme, photos: hqPhotos(k, [p], GL.id), filter: filterSpec(), texts: texts(), scale: k });
+      if (GL.id === L.id) drawStickers(c.getContext('2d'), c.width, c.height);
+      frames.push(c); await frame();
+    }
+    return PB.encodeGif(frames, { delay: 800, tolerance: 0 });
   }
   async function makeLive() {
     const [cw, ch] = canvasSize(), vs = Math.min(1, 1280 / Math.max(cw, ch));

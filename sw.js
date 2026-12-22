@@ -2,7 +2,7 @@
    - Halaman (HTML): jaringan dulu (maks. 3 dtk), cadangan dari cache → selalu versi terbaru tanpa menunggu lama.
    - JS/CSS/gambar berversi (?v=…): langsung dari cache (berkas tak pernah berubah untuk versi yang sama) → buka instan di iOS/Android.
    - Font, pustaka QR & model AI latar (besar): cache dulu → cepat & hemat kuota. */
-const VER = 'elsbooth-v13b';
+const VER = 'elsbooth-v14';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VER).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -37,7 +37,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(new Promise(resolve => {
     let done = false;
     const timer = setTimeout(() => fromCache().then(r => { if (r && !done) { done = true; resolve(r); } }), 3000);
-    fetch(req).then(put).then(res => { clearTimeout(timer); if (!done) { done = true; resolve(res); } })
+    fetch(req.mode === 'navigate' ? new Request(url, { cache: 'no-cache', credentials: 'same-origin' }) : req, { cache: 'no-cache' }).then(put).then(res => { clearTimeout(timer); if (!done) { done = true; resolve(res); } })
       .catch(() => { clearTimeout(timer); fromCache().then(r => { if (!done) { done = true; resolve(r || Response.error()); } }); });
   }));
 });

@@ -36,7 +36,12 @@
         [{ x: 90, y: 320, w: 900, h: 1200, shot: 0 }], 1920)] },
     { id: 'story4', name: 'Story 4 Foto', desc: '4 foto · 9:16', shots: 4, aspect: 450 / 600, icon: [2, 2], cw: 1080, ch: 1920, story: true,
       panels: [panel(0, 1080, { x: 0, y: 70, w: 1080, h: 190 }, { x: 0, y: 1540, w: 1080, h: 330 },
-        [0, 1, 2, 3].map(i => ({ x: 70 + (i % 2) * 490, y: 280 + Math.floor(i / 2) * 630, w: 450, h: 600, shot: i })), 1920)] }
+        [0, 1, 2, 3].map(i => ({ x: 70 + (i % 2) * 490, y: 280 + Math.floor(i / 2) * 630, w: 450, h: 600, shot: i })), 1920)] },
+    // tata letak tersembunyi untuk GIF berbingkai dari strip (slot lanskap, rasio sama dengan slot strip)
+    { id: 'gif-l4', name: 'GIF 4-Cut', hidden: true, shots: 1, aspect: 520 / 340, icon: [1, 1], cw: 1200, ch: 1140,
+      panels: [panel(0, 1200, { x: 0, y: 25, w: 1200, h: 150 }, { x: 0, y: 915, w: 1200, h: 205 }, [{ x: 60, y: 190, w: 1080, h: 706, shot: 0 }], 1140)] },
+    { id: 'gif-l3', name: 'GIF Strip', hidden: true, shots: 1, aspect: 500 / 400, icon: [1, 1], cw: 1200, ch: 1300,
+      panels: [panel(0, 1200, { x: 0, y: 25, w: 1200, h: 150 }, { x: 0, y: 1072, w: 1200, h: 210 }, [{ x: 60, y: 190, w: 1080, h: 864, shot: 0 }], 1300)] }
   ];
 
   /* ---------------- HELPER GAMBAR ---------------- */
